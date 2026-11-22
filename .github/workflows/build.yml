@@ -1,0 +1,55 @@
+name: Build Flutter Release APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter 3.24.5
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: Generate Native Android Project
+        run: |
+          mkdir -p app_build
+          cd app_build
+          flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=android
+          cp ../pubspec.yaml pubspec.yaml
+          cp ../main.dart lib/main.dart
+
+      - name: Configure App Name & Permissions
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "app_build/android/app/src/main/AndroidManifest.xml";
+            let s = fs.readFileSync(p, "utf8");
+            s = s.replace(/android:label="[^"]*"/, "android:label=\"Krishna ID Card Maker\"");
+            const perms = `<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <application`;
+            s = s.replace("<application", perms);
+            fs.writeFileSync(p, s);
+          '
+
+      - name: Build Heavy Native Release APK
+        run: |
+          cd app_build
+          flutter pub get
+          flutter build apk --release --no-tree-shake-icons
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Krishna-ID-Card-Maker-PRO-APK
+          path: app_build/build/app/outputs/flutter-apk/app-release.apk
+          
