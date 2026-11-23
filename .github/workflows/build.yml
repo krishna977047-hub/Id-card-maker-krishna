@@ -3,6 +3,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,28 +31,81 @@ jobs:
           flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=android
           cp ../pubspec.yaml pubspec.yaml
           cp ../main.dart lib/main.dart
+          if [ -f "../icon.png" ]; then
+            cp ../icon.png icon.png
+          fi
 
-      - name: Configure App Name & Permissions
+      - name: Decode Permanent Keystore (If Configured)
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app_build/android/app/krishna.jks
+            cat <<EOF > app_build/android/key.properties
+          storePassword=${{ secrets.STORE_PASSWORD }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          storeFile=krishna.jks
+          EOF
+          fi
+
+      - name: Configure App Name, Signing & Permissions
         run: |
           node -e '
             const fs = require("fs");
             const p = "app_build/android/app/src/main/AndroidManifest.xml";
             let s = fs.readFileSync(p, "utf8");
             s = s.replace(/android:label="[^"]*"/, "android:label=\"Krishna ID Card Maker\"");
-            const perms = `<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <application`;
+            const perms = [
+              "<uses-permission android:name=\"android.permission.INTERNET\" />",
+              "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />",
+              "<uses-permission android:name=\"android.permission.CAMERA\" />",
+              "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" />",
+              "<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" />",
+              "<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\" />",
+              "<application"
+            ].join("\n    ");
             s = s.replace("<application", perms);
             fs.writeFileSync(p, s);
+
+            if (fs.existsSync("app_build/android/key.properties")) {
+              const gp = "app_build/android/app/build.gradle";
+              if (fs.existsSync(gp)) {
+                let g = fs.readFileSync(gp, "utf8");
+                const ksHeader = "def keystoreProperties = new Properties()\ndef keystorePropertiesFile = rootProject.file(\"key.properties\")\nif (keystorePropertiesFile.exists()) {\n    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n}\n\n";
+                const signBlock = "signingConfigs {\n        release {\n            keyAlias keystoreProperties[\"keyAlias\"]\n            keyPassword keystoreProperties[\"keyPassword\"]\n            storeFile keystoreProperties[\"storeFile\"] ? file(keystoreProperties[\"storeFile\"]) : null\n            storePassword keystoreProperties[\"storePassword\"]\n        }\n    }\n    buildTypes {";
+                g = ksHeader + g;
+                g = g.replace("buildTypes {", signBlock);
+                g = g.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.release");
+                g = g.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release");
+                fs.writeFileSync(gp, g);
+              }
+            }
           '
 
       - name: Build Heavy Native Release APK
         run: |
           cd app_build
           flutter pub get
-          flutter build apk --release --no-tree-shake-icons
+          if [ -f "icon.png" ]; then
+            dart run flutter_launcher_icons || true
+          fi
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          TAG="v${VERSION}-build.${{ github.run_number }}"
+          echo "BUILD_TAG=$TAG" >> $GITHUB_ENV
+          flutter build apk --release --no-tree-shake-icons --dart-define=BUILD_TAG=$TAG --dart-define=GITHUB_REPO=${{ github.repository }}
+
+      - name: Publish Auto-Update Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_NAME="Krishna_ID_Maker_${{ env.BUILD_TAG }}.apk"
+          cp app_build/build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
+          gh release create "${{ env.BUILD_TAG }}" "$APK_NAME" \
+            --title "Krishna ID Maker ${{ env.BUILD_TAG }}" \
+            --notes "Automatic update from Shree Krishna Graphics" \
+            --latest
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: Krishna-ID-Card-Maker-PRO-APK
           path: app_build/build/app/outputs/flutter-apk/app-release.apk
-          
