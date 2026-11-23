@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -17,8 +18,10 @@ import 'package:image/image.dart' as img_lib;
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 
-const String kGithubRepo = String.fromEnvironment('GITHUB_REPO', defaultValue: '');
-const String kCurrentBuildTag = String.fromEnvironment('BUILD_TAG', defaultValue: 'local');
+const String kGithubRepo =
+    String.fromEnvironment('GITHUB_REPO', defaultValue: '');
+const String kCurrentBuildTag =
+    String.fromEnvironment('BUILD_TAG', defaultValue: 'local');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +48,12 @@ class KrishnaIdMakerApp extends StatelessWidget {
 }
 
 // ======================= DATA MODELS =======================
+
+class BrandPalette {
+  final int primary;
+  final int accent;
+  const BrandPalette(this.primary, this.accent);
+}
 
 class CardTemplate {
   final int id;
@@ -339,14 +348,18 @@ class ImageFxEngine {
     }
   }
 
-  static Future> extractBrandingAIColors(String logoPath) async {
+  static Future<BrandPalette> extractBrandingAIColors(String logoPath) async {
     try {
       final file = File(logoPath);
       final bytes = await file.readAsBytes();
       final image = img_lib.decodeImage(bytes);
-      if (image == null) return {'primary': 0xFF1E3A8A, 'accent': 0xFFF59E0B};
+      if (image == null) return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
 
-      int rSum = 0, gSum = 0, bSum = 0, count = 0;
+      int rSum = 0;
+      int gSum = 0;
+      int bSum = 0;
+      int count = 0;
+
       for (int y = 0; y < image.height; y += 4) {
         for (int x = 0; x < image.width; x += 4) {
           final pixel = image.getPixel(x, y);
@@ -357,7 +370,7 @@ class ImageFxEngine {
         }
       }
 
-      if (count == 0) return {'primary': 0xFF1E3A8A, 'accent': 0xFFF59E0B};
+      if (count == 0) return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
 
       final avgR = (rSum / count).round();
       final avgG = (gSum / count).round();
@@ -367,9 +380,9 @@ class ImageFxEngine {
       final accent =
           0xFF000000 | ((255 - avgR) << 16) | ((255 - avgG) << 8) | (255 - avgB);
 
-      return {'primary': primary, 'accent': accent};
+      return BrandPalette(primary, accent);
     } catch (_) {
-      return {'primary': 0xFF1E3A8A, 'accent': 0xFFF59E0B};
+      return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
     }
   }
 }
@@ -1502,12 +1515,12 @@ class _MainShellState extends State<MainShell> {
                     _busy = true;
                     _busyText = 'Evaluating branding tones...';
                   });
-                  final colors = await ImageFxEngine.extractBrandingAIColors(
+                  final palette = await ImageFxEngine.extractBrandingAIColors(
                       _design.logoPath!);
                   setState(() {
                     _busy = false;
-                    _design.primaryColor = colors['primary']!;
-                    _design.accentColor = colors['accent']!;
+                    _design.primaryColor = palette.primary;
+                    _design.accentColor = palette.accent;
                   });
                   _saveData();
                   _toast('AI Applied Custom Primary & Accent Colors!');
@@ -2163,349 +2176,3 @@ class _MainShellState extends State<MainShell> {
             Expanded(
                 child: Text(v,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: _design.detailsFontSize * 0.9 * scale,
-                        color: detTxt))),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      width: w,
-      height: h,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          if (overlayFile != null && overlayFile.existsSync())
-            Positioned.fill(
-              child: Image.file(overlayFile, fit: BoxFit.fill),
-            ),
-          Column(
-            children: [
-              if (overlayFile == null || !overlayFile.existsSync()) ...[
-                Container(
-                  width: double.infinity,
-                  color: primary,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
-                  child: Column(
-                    children: [
-                      Text(_design.orgName,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          style: TextStyle(
-                              color: orgTxt,
-                              fontSize: _design.orgFontSize * 0.9 * scale,
-                              fontWeight: FontWeight.bold)),
-                      Text(_design.tagline,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: orgTxt.withOpacity(0.9),
-                              fontSize:
-                                  _design.taglineFontSize * 0.9 * scale)),
-                    ],
-                  ),
-                ),
-                Container(height: 3, color: accent),
-              ],
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      7, 4 + _design.detailsYOffset * 0.5, 7, 3),
-                  child: _design.isHorizontal
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            photoWidget(52 * scale, 64 * scale),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(s.name.toUpperCase(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize:
-                                              (_design.detailsFontSize + 1.5) *
-                                                  scale,
-                                          fontWeight: FontWeight.bold,
-                                          color: primary)),
-                                  Text('${s.className} • Roll: ${s.rollNo}',
-                                      style: TextStyle(
-                                          fontSize: 7 * scale,
-                                          fontWeight: FontWeight.bold,
-                                          color: accent)),
-                                  const SizedBox(height: 2),
-                                  row('Father', s.fatherName),
-                                  row('Mobile', s.mobile),
-                                  row('PIN', s.pinCode),
-                                ],
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            photoWidget(54 * scale, 66 * scale),
-                            const SizedBox(height: 4),
-                            Text(s.name.toUpperCase(),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize:
-                                        (_design.detailsFontSize + 1.5) * scale,
-                                    fontWeight: FontWeight.bold,
-                                    color: primary)),
-                            Container(
-                              margin: const EdgeInsets.only(top: 2, bottom: 4),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                  color: accent,
-                                  borderRadius: BorderRadius.circular(10)),
-                              child: Text('${s.className} | Roll: ${s.rollNo}',
-                                  style: TextStyle(
-                                      fontSize: 6.5 * scale,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white)),
-                            ),
-                            row('Father', s.fatherName),
-                            row('DOB', s.dob),
-                            row('Mobile', s.mobile),
-                            row('Blood', s.bloodGroup),
-                            row('PIN', s.pinCode),
-                            const Spacer(),
-                            if (_design.showQr)
-                              Align(
-                                alignment: Alignment.bottomLeft,
-                                child: QrImageView(
-                                    data: '${s.rollNo}|${s.name}',
-                                    version: QrVersions.auto,
-                                    size: 24 * scale,
-                                    padding: EdgeInsets.zero),
-                              ),
-                          ],
-                        ),
-                ),
-              ),
-              if (overlayFile == null || !overlayFile.existsSync())
-                Container(
-                  width: double.infinity,
-                  color: primary,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-                  child: Text(_design.orgAddress,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: orgTxt, fontSize: 5.5 * scale)),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _textInput(String label, String initial, Function(String) onChange,
-      {int maxLines = 1}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextFormField(
-        initialValue: initial,
-        maxLines: maxLines,
-        decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-            isDense: true),
-        onChanged: (v) {
-          setState(() => onChange(v));
-          _saveData();
-        },
-      ),
-    );
-  }
-
-  Widget _sliderRow(String label, double val, double min, double max,
-      Function(double) onChange) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 12)),
-            Text(val.toStringAsFixed(1),
-                style: const TextStyle(color: Colors.amber, fontSize: 12))
-          ],
-        ),
-        Slider(
-          value: val.clamp(min, max),
-          min: min,
-          max: max,
-          onChanged: (v) {
-            setState(() => onChange(v));
-            _saveData();
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _colorPickerRow(String label, int current, Function(int) onSelect) {
-    const colors = [
-      0xFF1E3A8A,
-      0xFF065F46,
-      0xFF991B1B,
-      0xFF0F172A,
-      0xFFC2410C,
-      0xFF581C87,
-      0xFFF59E0B,
-      0xFF0284C7,
-      0xFFFFFFFF,
-      0xFFE0F2FE
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          SizedBox(
-              width: 110,
-              child: Text(label, style: const TextStyle(fontSize: 12))),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: colors.map((c) {
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() => onSelect(c));
-                      _saveData();
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Color(c),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color:
-                                current == c ? Colors.amber : Colors.white30,
-                            width: current == c ? 2.5 : 1),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openStudentDialog({Student? existing}) async {
-    final roll = TextEditingController(
-        text: existing?.rollNo ?? '${101 + _students.length}');
-    final name = TextEditingController(text: existing?.name ?? '');
-    final cls = TextEditingController(text: existing?.className ?? 'Class 10-A');
-    final father = TextEditingController(text: existing?.fatherName ?? '');
-    final dob = TextEditingController(text: existing?.dob ?? '');
-    final mob = TextEditingController(text: existing?.mobile ?? '');
-    final bg = TextEditingController(text: existing?.bloodGroup ?? 'O+');
-    final addr = TextEditingController(text: existing?.address ?? '');
-    final pin = TextEditingController(text: existing?.pinCode ?? '482001');
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Add Student' : 'Edit Student'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                  controller: roll,
-                  decoration: const InputDecoration(labelText: 'Roll No / ID')),
-              TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Full Name')),
-              TextField(
-                  controller: cls,
-                  decoration:
-                      const InputDecoration(labelText: 'Class / Designation')),
-              TextField(
-                  controller: father,
-                  decoration: const InputDecoration(labelText: 'Father Name')),
-              TextField(
-                  controller: dob,
-                  decoration: const InputDecoration(labelText: 'DOB')),
-              TextField(
-                  controller: mob,
-                  decoration: const InputDecoration(labelText: 'Mobile No')),
-              TextField(
-                  controller: bg,
-                  decoration: const InputDecoration(labelText: 'Blood Group')),
-              TextField(
-                  controller: addr,
-                  decoration: const InputDecoration(labelText: 'Address')),
-              TextField(
-                  controller: pin,
-                  decoration: const InputDecoration(labelText: 'PIN Code')),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              if (name.text.trim().isEmpty) return;
-              setState(() {
-                if (existing != null) {
-                  existing.rollNo = roll.text;
-                  existing.name = name.text;
-                  existing.className = cls.text;
-                  existing.fatherName = father.text;
-                  existing.dob = dob.text;
-                  existing.mobile = mob.text;
-                  existing.bloodGroup = bg.text;
-                  existing.address = addr.text;
-                  existing.pinCode = pin.text;
-                } else {
-                  _students.add(Student(
-                    id: DateTime.now().millisecondsSinceEpoch.toString(),
-                    rollNo: roll.text,
-                    name: name.text,
-                    className: cls.text,
-                    fatherName: father.text,
-                    dob: dob.text,
-                    mobile: mob.text,
-                    bloodGroup: bg.text,
-                    address: addr.text,
-                    pinCode: pin.text,
-                  ));
-                }
-              });
-              _saveData();
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-}
