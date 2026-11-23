@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
@@ -15,6 +14,11 @@ import 'package:archive/archive.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:image/image.dart' as img_lib;
+import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
+
+const String kGithubRepo = String.fromEnvironment('GITHUB_REPO', defaultValue: '');
+const String kCurrentBuildTag = String.fromEnvironment('BUILD_TAG', defaultValue: 'local');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,10 +38,6 @@ class KrishnaIdMakerApp extends StatelessWidget {
         brightness: Brightness.dark,
         colorSchemeSeed: const Color(0xFF2563EB),
         scaffoldBackgroundColor: const Color(0xFF0B1120),
-        cardTheme: const CardTheme(
-          color: Color(0xFF1E293B),
-          elevation: 4,
-        ),
       ),
       home: const MainShell(),
     );
@@ -162,7 +162,7 @@ class CardDesign {
   String photoShape;
   String? logoPath;
   String? signPath;
-  String? corelDrawOverlayPath; // PNG/JPG exported from CorelDRAW to act as customized card backdrops
+  String? corelDrawOverlayPath;
   bool applyOverlay;
   bool useSignTransparent;
   bool usePhotoBackgroundChanger;
@@ -260,8 +260,6 @@ class CardDesign {
 // ======================= IMAGE & BG REMOVE UTILITIES =======================
 
 class ImageFxEngine {
-  /// Simple offline background replacement using a chromakey algorithm for school graphics tasks
-  /// Processes pixel channels directly in Dart on non-main threads
   static Future<String> processAutomaticBackgroundRemoval(
       String inputPath, int targetBgHexColor) async {
     try {
@@ -283,17 +281,17 @@ class ImageFxEngine {
           final g = pixel.g.toInt();
           final b = pixel.b.toInt();
 
-          // Threshold check to capture white and soft-gray background gradients
-          if ((r > 190 && g > 190 && b > 190) || 
-              (r > 240 && g > 210) || 
-              (r < 110 && g > 170 && b < 110)) { 
+          if ((r > 190 && g > 190 && b > 190) ||
+              (r > 240 && g > 210) ||
+              (r < 110 && g > 170 && b < 110)) {
             image.setPixel(x, y, bgCol);
           }
         }
       }
 
       final tempDir = await getTemporaryDirectory();
-      final outPath = '${tempDir.path}/bg_removed_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final outPath =
+          '${tempDir.path}/bg_removed_${DateTime.now().millisecondsSinceEpoch}.jpg';
       final outBytes = img_lib.encodeJpg(image, quality: 90);
       await File(outPath).writeAsBytes(outBytes);
       return outPath;
@@ -302,7 +300,6 @@ class ImageFxEngine {
     }
   }
 
-  /// Removes plain white and light-colored backgrounds from Principal and authorized signatures
   static Future<String> processSignatureTransparent(String inputPath) async {
     try {
       final file = File(inputPath);
@@ -310,7 +307,6 @@ class ImageFxEngine {
       final image = img_lib.decodeImage(bytes);
       if (image == null) return inputPath;
 
-      // Ensure the target image configuration supports alpha opacity layers
       final outImage = img_lib.Image(
         width: image.width,
         height: image.height,
@@ -324,7 +320,6 @@ class ImageFxEngine {
           final g = pixel.g.toInt();
           final b = pixel.b.toInt();
 
-          // High luminance and nearly-white values are converted to alpha-transparent pixels
           if (r > 200 && g > 200 && b > 200) {
             outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 0));
           } else {
@@ -334,7 +329,8 @@ class ImageFxEngine {
       }
 
       final tempDir = await getTemporaryDirectory();
-      final outPath = '${tempDir.path}/sig_transparent_${DateTime.now().millisecondsSinceEpoch}.png';
+      final outPath =
+          '${tempDir.path}/sig_transparent_${DateTime.now().millisecondsSinceEpoch}.png';
       final outBytes = img_lib.encodePng(outImage);
       await File(outPath).writeAsBytes(outBytes);
       return outPath;
@@ -343,8 +339,6 @@ class ImageFxEngine {
     }
   }
 
-  /// Extracts the dominant and accessory colors from any uploaded brand/institution logo
-  /// to generate a matching custom dynamic template
   static Future> extractBrandingAIColors(String logoPath) async {
     try {
       final file = File(logoPath);
@@ -363,12 +357,15 @@ class ImageFxEngine {
         }
       }
 
+      if (count == 0) return {'primary': 0xFF1E3A8A, 'accent': 0xFFF59E0B};
+
       final avgR = (rSum / count).round();
       final avgG = (gSum / count).round();
       final avgB = (bSum / count).round();
 
       final primary = 0xFF000000 | (avgR << 16) | (avgG << 8) | avgB;
-      final accent = 0xFF000000 | ((255 - avgR) << 16) | ((255 - avgG) << 8) | (255 - avgB);
+      final accent =
+          0xFF000000 | ((255 - avgR) << 16) | ((255 - avgG) << 8) | (255 - avgB);
 
       return {'primary': primary, 'accent': accent};
     } catch (_) {
@@ -416,7 +413,8 @@ class PdfEngine {
               child: pw.Text(
                 'RULES & INSTRUCTIONS',
                 textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(color: orgTxt, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                style: pw.TextStyle(
+                    color: orgTxt, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
               ),
             ),
             pw.Container(height: 2.5, color: accent),
@@ -426,7 +424,9 @@ class PdfEngine {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    pw.Text(d.backRules, style: pw.TextStyle(fontSize: 6.8, color: detTxt, lineSpacing: 2.5)),
+                    pw.Text(d.backRules,
+                        style: pw.TextStyle(
+                            fontSize: 6.8, color: detTxt, lineSpacing: 2.5)),
                     pw.SizedBox(height: 8),
                     pw.Container(
                       width: double.infinity,
@@ -439,15 +439,24 @@ class PdfEngine {
                       child: pw.Text(
                         'Emergency Contact: ${d.emergencyPhone}',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold, color: PdfColors.red900),
+                        style: pw.TextStyle(
+                            fontSize: 7,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.red900),
                       ),
                     ),
                     pw.Spacer(),
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
-                        pw.Text(d.sessionText, style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: detTxt)),
-                        pw.Text('Principal / Authority', style: pw.TextStyle(fontSize: 6.5, color: PdfColors.grey700)),
+                        pw.Text(d.sessionText,
+                            style: pw.TextStyle(
+                                fontSize: 6.5,
+                                fontWeight: pw.FontWeight.bold,
+                                color: detTxt)),
+                        pw.Text('Principal / Authority',
+                            style: pw.TextStyle(
+                                fontSize: 6.5, color: PdfColors.grey700)),
                       ],
                     ),
                   ],
@@ -494,7 +503,8 @@ class PdfEngine {
                 child: pw.Image(photoImg, fit: pw.BoxFit.cover),
               )
             : pw.Center(
-                child: pw.Text('PHOTO', style: pw.TextStyle(fontSize: 6, color: PdfColors.grey600)),
+                child: pw.Text('PHOTO',
+                    style: pw.TextStyle(fontSize: 6, color: PdfColors.grey600)),
               ),
       );
     }
@@ -510,15 +520,21 @@ class PdfEngine {
               width: d.isHorizontal ? 42 : 38,
               child: pw.Text(
                 label,
-                style: pw.TextStyle(fontSize: d.detailsFontSize - 0.7, fontWeight: pw.FontWeight.bold, color: primary),
+                style: pw.TextStyle(
+                    fontSize: d.detailsFontSize - 0.7,
+                    fontWeight: pw.FontWeight.bold,
+                    color: primary),
               ),
             ),
-            pw.Text(': ', style: pw.TextStyle(fontSize: d.detailsFontSize - 0.7, color: detTxt)),
+            pw.Text(': ',
+                style: pw.TextStyle(
+                    fontSize: d.detailsFontSize - 0.7, color: detTxt)),
             pw.Expanded(
               child: pw.Text(
                 val,
                 maxLines: 2,
-                style: pw.TextStyle(fontSize: d.detailsFontSize - 0.7, color: detTxt),
+                style: pw.TextStyle(
+                    fontSize: d.detailsFontSize - 0.7, color: detTxt),
               ),
             ),
           ],
@@ -526,16 +542,17 @@ class PdfEngine {
       );
     }
 
-    pw.Widget dynamicCardFront = pw.Container(
+    return pw.Container(
       width: w,
       height: h,
       decoration: pw.BoxDecoration(
         color: PdfColors.white,
-        border: pw.Border.all(color: tpl.style == 'framed' ? primary : PdfColors.grey300, width: tpl.style == 'framed' ? 2.0 : 0.4),
+        border: pw.Border.all(
+            color: tpl.style == 'framed' ? primary : PdfColors.grey300,
+            width: tpl.style == 'framed' ? 2.0 : 0.4),
       ),
       child: pw.Stack(
         children: [
-          // Overlay layer from coreldraw file backdrop, if loaded
           if (overlayImg != null)
             pw.Positioned.fill(
               child: pw.Image(overlayImg, fit: pw.BoxFit.fill),
@@ -545,7 +562,8 @@ class PdfEngine {
               if (overlayImg == null) ...[
                 pw.Container(
                   width: double.infinity,
-                  padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                  padding:
+                      const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
                   color: primary,
                   child: pw.Row(
                     children: [
@@ -558,20 +576,30 @@ class PdfEngine {
                         ),
                       pw.Expanded(
                         child: pw.Column(
-                          crossAxisAlignment: logoImg != null ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.center,
+                          crossAxisAlignment: logoImg != null
+                              ? pw.CrossAxisAlignment.start
+                              : pw.CrossAxisAlignment.center,
                           children: [
                             pw.Text(
                               d.orgName,
-                              textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
+                              textAlign: logoImg != null
+                                  ? pw.TextAlign.left
+                                  : pw.TextAlign.center,
                               maxLines: 2,
-                              style: pw.TextStyle(color: orgTxt, fontSize: d.orgFontSize, fontWeight: pw.FontWeight.bold),
+                              style: pw.TextStyle(
+                                  color: orgTxt,
+                                  fontSize: d.orgFontSize,
+                                  fontWeight: pw.FontWeight.bold),
                             ),
                             if (d.tagline.isNotEmpty)
                               pw.Text(
                                 d.tagline,
-                                textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
+                                textAlign: logoImg != null
+                                    ? pw.TextAlign.left
+                                    : pw.TextAlign.center,
                                 maxLines: 1,
-                                style: pw.TextStyle(color: orgTxt, fontSize: d.taglineFontSize),
+                                style: pw.TextStyle(
+                                    color: orgTxt, fontSize: d.taglineFontSize),
                               ),
                           ],
                         ),
@@ -583,7 +611,8 @@ class PdfEngine {
               ],
               pw.Expanded(
                 child: pw.Padding(
-                  padding: pw.EdgeInsets.fromLTRB(7, 4 + d.detailsYOffset * 0.5, 7, 3),
+                  padding: pw.EdgeInsets.fromLTRB(
+                      7, 4 + d.detailsYOffset * 0.5, 7, 3),
                   child: d.isHorizontal
                       ? pw.Row(
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -592,7 +621,11 @@ class PdfEngine {
                               children: [
                                 photoBox(48, 60),
                                 pw.SizedBox(height: 3),
-                                pw.Text('ID: ${s.rollNo}', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: primary)),
+                                pw.Text('ID: ${s.rollNo}',
+                                    style: pw.TextStyle(
+                                        fontSize: 6.5,
+                                        fontWeight: pw.FontWeight.bold,
+                                        color: primary)),
                               ],
                             ),
                             pw.SizedBox(width: 8),
@@ -600,12 +633,25 @@ class PdfEngine {
                               child: pw.Column(
                                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                                 children: [
-                                  pw.Text(s.name.toUpperCase(), style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary)),
+                                  pw.Text(s.name.toUpperCase(),
+                                      style: pw.TextStyle(
+                                          fontSize: d.detailsFontSize + 1.5,
+                                          fontWeight: pw.FontWeight.bold,
+                                          color: primary)),
                                   pw.Container(
-                                    margin: const pw.EdgeInsets.only(top: 1, bottom: 3),
-                                    padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                    decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(2)),
-                                    child: pw.Text(s.className, style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                                    margin: const pw.EdgeInsets.only(
+                                        top: 1, bottom: 3),
+                                    padding: const pw.EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 1),
+                                    decoration: pw.BoxDecoration(
+                                        color: accent,
+                                        borderRadius:
+                                            pw.BorderRadius.circular(2)),
+                                    child: pw.Text(s.className,
+                                        style: pw.TextStyle(
+                                            fontSize: 6.5,
+                                            fontWeight: pw.FontWeight.bold,
+                                            color: PdfColors.white)),
                                   ),
                                   infoRow('Father', s.fatherName),
                                   infoRow('DOB', s.dob),
@@ -619,7 +665,8 @@ class PdfEngine {
                             if (d.showQr)
                               pw.BarcodeWidget(
                                 barcode: pw.Barcode.qrCode(),
-                                data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
+                                data:
+                                    '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
                                 width: 28,
                                 height: 28,
                               ),
@@ -632,15 +679,24 @@ class PdfEngine {
                             pw.Text(
                               s.name.toUpperCase(),
                               textAlign: pw.TextAlign.center,
-                              style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary),
+                              style: pw.TextStyle(
+                                  fontSize: d.detailsFontSize + 1.5,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: primary),
                             ),
                             pw.Container(
                               margin: const pw.EdgeInsets.only(top: 2, bottom: 4),
-                              padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-                              decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(8)),
+                              padding: const pw.EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 1.5),
+                              decoration: pw.BoxDecoration(
+                                  color: accent,
+                                  borderRadius: pw.BorderRadius.circular(8)),
                               child: pw.Text(
                                 '${s.className}  |  Roll: ${s.rollNo}',
-                                style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                                style: pw.TextStyle(
+                                    fontSize: 6.5,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: PdfColors.white),
                               ),
                             ),
                             infoRow('Father', s.fatherName),
@@ -651,13 +707,15 @@ class PdfEngine {
                             infoRow('PIN Code', s.pinCode),
                             pw.Spacer(),
                             pw.Row(
-                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment:
+                                  pw.MainAxisAlignment.spaceBetween,
                               crossAxisAlignment: pw.CrossAxisAlignment.end,
                               children: [
                                 if (d.showQr)
                                   pw.BarcodeWidget(
                                     barcode: pw.Barcode.qrCode(),
-                                    data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
+                                    data:
+                                        '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
                                     width: 24,
                                     height: 24,
                                   )
@@ -665,8 +723,12 @@ class PdfEngine {
                                   pw.SizedBox(width: 24),
                                 pw.Column(
                                   children: [
-                                    if (signImg != null) pw.Image(signImg, width: 32, height: 12),
-                                    pw.Text('Principal Sign', style: pw.TextStyle(fontSize: 5.5, color: PdfColors.grey700)),
+                                    if (signImg != null)
+                                      pw.Image(signImg, width: 32, height: 12),
+                                    pw.Text('Principal Sign',
+                                        style: pw.TextStyle(
+                                            fontSize: 5.5,
+                                            color: PdfColors.grey700)),
                                   ],
                                 ),
                               ],
@@ -675,10 +737,11 @@ class PdfEngine {
                         ),
                 ),
               ),
-              if (overlayImg == null) ...[
+              if (overlayImg == null)
                 pw.Container(
                   width: double.infinity,
-                  padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                  padding:
+                      const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
                   color: primary,
                   child: pw.Text(
                     '${d.orgAddress}  •  Ph: ${d.emergencyPhone}',
@@ -687,17 +750,15 @@ class PdfEngine {
                     style: pw.TextStyle(color: orgTxt, fontSize: 5.2),
                   ),
                 ),
-              ],
             ],
           ),
         ],
       ),
     );
-
-    return dynamicCardFront;
   }
 
-  static Future<Uint8List> generateSinglePdf(Student s, CardDesign d, {bool isBack = false}) async {
+  static Future<Uint8List> generateSinglePdf(Student s, CardDesign d,
+      {bool isBack = false}) async {
     final pdf = pw.Document();
     final format = d.isHorizontal
         ? const PdfPageFormat(86 * PdfPageFormat.mm, 54 * PdfPageFormat.mm)
@@ -731,7 +792,8 @@ class PdfEngine {
         pw.Page(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(8 * PdfPageFormat.mm),
-          build: (_) => _buildGridSheet(chunk, d, cols, rows, isBack: false, rotateFor10Up: is10Up && !d.isHorizontal),
+          build: (_) => _buildGridSheet(chunk, d, cols, rows,
+              isBack: false, rotateFor10Up: is10Up && !d.isHorizontal),
         ),
       );
 
@@ -740,7 +802,8 @@ class PdfEngine {
           pw.Page(
             pageFormat: PdfPageFormat.a4,
             margin: const pw.EdgeInsets.all(8 * PdfPageFormat.mm),
-            build: (_) => _buildGridSheet(chunk, d, cols, rows, isBack: true, rotateFor10Up: is10Up && !d.isHorizontal),
+            build: (_) => _buildGridSheet(chunk, d, cols, rows,
+                isBack: true, rotateFor10Up: is10Up && !d.isHorizontal),
           ),
         );
       }
@@ -764,7 +827,8 @@ class PdfEngine {
           children: List.generate(cols, (c) {
             final idx = r * cols + (isBack ? (cols - 1 - c) : c);
             if (idx >= chunk.length) {
-              return pw.SizedBox(width: 54 * PdfPageFormat.mm, height: 54 * PdfPageFormat.mm);
+              return pw.SizedBox(
+                  width: 54 * PdfPageFormat.mm, height: 54 * PdfPageFormat.mm);
             }
             pw.Widget card = buildPdfCard(chunk[idx], d, isBack: isBack);
             if (rotateFor10Up) {
@@ -773,7 +837,10 @@ class PdfEngine {
             return pw.Container(
               padding: const pw.EdgeInsets.all(1.5),
               decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.grey400, width: 0.3, style: pw.BorderStyle.dashed),
+                border: pw.Border.all(
+                    color: PdfColors.grey400,
+                    width: 0.3,
+                    style: pw.BorderStyle.dashed),
               ),
               child: card,
             );
@@ -836,6 +903,97 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _loadSavedData();
+    _checkForUpdate();
+  }
+
+  Future<void> _checkForUpdate({bool manual = false}) async {
+    if (kGithubRepo.isEmpty) {
+      if (manual) _toast('Auto-update active hoga next GitHub build ke baad.');
+      return;
+    }
+    try {
+      final res = await http.get(
+        Uri.parse('https://api.github.com/repos/$kGithubRepo/releases/latest'),
+      );
+      if (res.statusCode != 200) {
+        if (manual) _toast('Abhi koi naya release nahi mila.');
+        return;
+      }
+
+      final data = jsonDecode(res.body);
+      final latestTag = (data['tag_name'] ?? '').toString();
+      final assets = (data['assets'] as List?) ?? [];
+      String? apkUrl;
+      for (final a in assets) {
+        if (a['name'].toString().endsWith('.apk')) {
+          apkUrl = a['browser_download_url']?.toString();
+          break;
+        }
+      }
+
+      if (latestTag.isNotEmpty &&
+          latestTag != kCurrentBuildTag &&
+          apkUrl != null &&
+          mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.system_update, color: Colors.amber),
+                SizedBox(width: 8),
+                Text('New Update Available!'),
+              ],
+            ),
+            content: Text(
+              'Krishna ID Card Maker ka naya update ($latestTag) aa gaya hai.\n\nUpdate Now dabate hi naya version download hokar seedha install ho jayega (aapka student data safe rahega).',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Baad Me'),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.download),
+                label: const Text('Update Now'),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _downloadAndInstallApk(apkUrl!, latestTag);
+                },
+              ),
+            ],
+          ),
+        );
+      } else if (manual) {
+        _toast('App pehle se latest version ($kCurrentBuildTag) par hai!');
+      }
+    } catch (_) {
+      if (manual) _toast('Update check nahi ho paya (Internet check karein).');
+    }
+  }
+
+  Future<void> _downloadAndInstallApk(String url, String tag) async {
+    setState(() {
+      _busy = true;
+      _busyText = 'Downloading Update ($tag)...';
+    });
+    try {
+      final res = await http.get(Uri.parse(url));
+      if (res.statusCode == 200) {
+        final dir = await getTemporaryDirectory();
+        final apkFile = File('${dir.path}/krishna_update_$tag.apk');
+        await apkFile.writeAsBytes(res.bodyBytes);
+        setState(() => _busy = false);
+        await OpenFilex.open(apkFile.path);
+      } else {
+        setState(() => _busy = false);
+        _toast('Download failed: ${res.statusCode}');
+      }
+    } catch (e) {
+      setState(() => _busy = false);
+      _toast('Update Error: $e');
+    }
   }
 
   Future<void> _loadSavedData() async {
@@ -846,7 +1004,8 @@ class _MainShellState extends State<MainShell> {
       setState(() => _design = CardDesign.fromJson(jsonDecode(dStr)));
     }
     if (sStr != null) {
-      final list = (jsonDecode(sStr) as List).map((e) => Student.fromJson(e)).toList();
+      final list =
+          (jsonDecode(sStr) as List).map((e) => Student.fromJson(e)).toList();
       if (list.isNotEmpty) {
         setState(() => _students = list);
       }
@@ -856,12 +1015,23 @@ class _MainShellState extends State<MainShell> {
   Future<void> _saveData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('krishna_design_v2', jsonEncode(_design.toJson()));
-    await prefs.setString('krishna_students_v2', jsonEncode(_students.map((e) => e.toJson()).toList()));
+    await prefs.setString('krishna_students_v2',
+        jsonEncode(_students.map((e) => e.toJson()).toList()));
   }
 
   Student get _currentStudent {
     if (_students.isEmpty) {
-      return Student(id: '0', rollNo: '001', name: 'Sample Student', className: 'Class 1', fatherName: 'Parent Name', dob: '01/01/2015', mobile: '9999999999', bloodGroup: 'O+', address: 'Jabalpur', pinCode: '482001');
+      return Student(
+          id: '0',
+          rollNo: '001',
+          name: 'Sample Student',
+          className: 'Class 1',
+          fatherName: 'Parent Name',
+          dob: '01/01/2015',
+          mobile: '9999999999',
+          bloodGroup: 'O+',
+          address: 'Jabalpur',
+          pinCode: '482001');
     }
     if (_selectedIdx >= _students.length) _selectedIdx = 0;
     return _students[_selectedIdx];
@@ -869,23 +1039,30 @@ class _MainShellState extends State<MainShell> {
 
   void _toast(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
-  Future<void> _saveBytesWithFolderPopup(Uint8List bytes, String fileName, String title) async {
+  Future<void> _saveBytesWithFolderPopup(
+      Uint8List bytes, String fileName, String title) async {
     await showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF111827),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text(title,
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            Text('File: $fileName (${(bytes.length / 1024).toStringAsFixed(1)} KB)', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            Text(
+                'File: $fileName (${(bytes.length / 1024).toStringAsFixed(1)} KB)',
+                style: const TextStyle(color: Colors.white70, fontSize: 12)),
             const SizedBox(height: 16),
             FilledButton.icon(
               icon: const Icon(Icons.folder_open),
@@ -893,7 +1070,8 @@ class _MainShellState extends State<MainShell> {
               onPressed: () async {
                 Navigator.pop(ctx);
                 try {
-                  String? dirPath = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Select Save Folder');
+                  String? dirPath = await FilePicker.platform
+                      .getDirectoryPath(dialogTitle: 'Select Save Folder');
                   if (dirPath != null) {
                     final file = File('$dirPath/$fileName');
                     await file.writeAsBytes(bytes);
@@ -904,7 +1082,8 @@ class _MainShellState extends State<MainShell> {
                 final fallbackDir = await getApplicationDocumentsDirectory();
                 final file = File('${fallbackDir.path}/$fileName');
                 await file.writeAsBytes(bytes);
-                await Share.shareXFiles([XFile(file.path)], text: 'Saved from Krishna ID Card Maker');
+                await Share.shareXFiles([XFile(file.path)],
+                    text: 'Saved from Krishna ID Card Maker');
               },
             ),
             const SizedBox(height: 10),
@@ -916,7 +1095,8 @@ class _MainShellState extends State<MainShell> {
                 final dir = await getTemporaryDirectory();
                 final file = File('${dir.path}/$fileName');
                 await file.writeAsBytes(bytes);
-                await Share.shareXFiles([XFile(file.path)], text: 'Krishna ID Card Maker Pro');
+                await Share.shareXFiles([XFile(file.path)],
+                    text: 'Krishna ID Card Maker Pro');
               },
             ),
           ],
@@ -925,13 +1105,15 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  Future<void> _directPrintProofPdf({int perPage = 10, bool includeBack = false}) async {
+  Future<void> _directPrintProofPdf(
+      {int perPage = 10, bool includeBack = false}) async {
     setState(() {
       _busy = true;
       _busyText = 'Generating HD A4 Proof PDF...';
     });
     try {
-      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design, perPage: perPage, includeBack: includeBack);
+      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design,
+          perPage: perPage, includeBack: includeBack);
       setState(() => _busy = false);
       await Printing.layoutPdf(
         name: '${_design.orgName.replaceAll(' ', '_')}_A4_Proof.pdf',
@@ -943,15 +1125,18 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  Future<void> _saveA4PdfToFolder({int perPage = 10, bool includeBack = false}) async {
+  Future<void> _saveA4PdfToFolder(
+      {int perPage = 10, bool includeBack = false}) async {
     setState(() {
       _busy = true;
       _busyText = 'Creating High-DPI A4 PDF...';
     });
     try {
-      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design, perPage: perPage, includeBack: includeBack);
+      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design,
+          perPage: perPage, includeBack: includeBack);
       setState(() => _busy = false);
-      await _saveBytesWithFolderPopup(pdfBytes, 'Krishna_A4_Proof_${perPage}Up.pdf', 'Save A4 Proof PDF');
+      await _saveBytesWithFolderPopup(
+          pdfBytes, 'Krishna_A4_Proof_${perPage}Up.pdf', 'Save A4 Proof PDF');
     } catch (e) {
       setState(() => _busy = false);
       _toast('Error: $e');
@@ -967,11 +1152,14 @@ class _MainShellState extends State<MainShell> {
       final archive = Archive();
       for (int i = 0; i < _students.length; i++) {
         final s = _students[i];
-        setState(() => _busyText = 'Rendering HD Card ${i + 1}/${_students.length}...');
-        final pdfBytes = await PdfEngine.generateSinglePdf(s, _design, isBack: false);
+        setState(() =>
+            _busyText = 'Rendering HD Card ${i + 1}/${_students.length}...');
+        final pdfBytes =
+            await PdfEngine.generateSinglePdf(s, _design, isBack: false);
         await for (final page in Printing.raster(pdfBytes, dpi: 300)) {
           final png = await page.toPng();
-          final safeName = '${s.rollNo}_${s.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}.png';
+          final safeName =
+              '${s.rollNo}_${s.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}.png';
           archive.addFile(ArchiveFile(safeName, png.length, png));
           break;
         }
@@ -979,7 +1167,10 @@ class _MainShellState extends State<MainShell> {
       final zipBytes = ZipEncoder().encode(archive);
       setState(() => _busy = false);
       if (zipBytes != null) {
-        await _saveBytesWithFolderPopup(Uint8List.fromList(zipBytes), 'Krishna_HD_ID_Cards_300DPI.zip', 'Save Bulk 300 DPI HD Cards ZIP');
+        await _saveBytesWithFolderPopup(
+            Uint8List.fromList(zipBytes),
+            'Krishna_HD_ID_Cards_300DPI.zip',
+            'Save Bulk 300 DPI HD Cards ZIP');
       }
     } catch (e) {
       setState(() => _busy = false);
@@ -988,9 +1179,10 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _captureStudentPhoto(ImageSource source) async {
-    final XFile? file = await _picker.pickImage(source: source, imageQuality: 95, maxWidth: 1200);
+    final XFile? file = await _picker.pickImage(
+        source: source, imageQuality: 95, maxWidth: 1200);
     if (file == null) return;
-    
+
     String finalPath = file.path;
 
     if (_design.usePhotoBackgroundChanger) {
@@ -998,12 +1190,14 @@ class _MainShellState extends State<MainShell> {
         _busy = true;
         _busyText = 'Removing Photo Background...';
       });
-      finalPath = await ImageFxEngine.processAutomaticBackgroundRemoval(file.path, _design.photoBgColor);
+      finalPath = await ImageFxEngine.processAutomaticBackgroundRemoval(
+          file.path, _design.photoBgColor);
       setState(() => _busy = false);
     }
 
     final dir = await getApplicationDocumentsDirectory();
-    final saved = await File(finalPath).copy('${dir.path}/photo_${_currentStudent.id}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    final saved = await File(finalPath).copy(
+        '${dir.path}/photo_${_currentStudent.id}_${DateTime.now().millisecondsSinceEpoch}.jpg');
     setState(() {
       _currentStudent.photoPath = saved.path;
       if (_tab == 1 && _autoAdvanceShoot && _selectedIdx < _students.length - 1) {
@@ -1015,14 +1209,16 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _bulkAutoMatchPhotos() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true);
+    final res = await FilePicker.platform
+        .pickFiles(type: FileType.image, allowMultiple: true);
     if (res == null) return;
     int matched = 0;
     for (final f in res.files) {
       if (f.path == null) continue;
       final base = f.name.split('.').first.toLowerCase().trim();
       for (final s in _students) {
-        if (s.rollNo.toLowerCase().trim() == base || s.name.toLowerCase().trim() == base) {
+        if (s.rollNo.toLowerCase().trim() == base ||
+            s.name.toLowerCase().trim() == base) {
           s.photoPath = f.path;
           matched++;
           break;
@@ -1061,12 +1257,14 @@ class _MainShellState extends State<MainShell> {
     ]);
     final bytes = excel.save();
     if (bytes != null) {
-      await _saveBytesWithFolderPopup(Uint8List.fromList(bytes), 'Krishna_Sample_Students.xlsx', 'Save Sample Excel File');
+      await _saveBytesWithFolderPopup(Uint8List.fromList(bytes),
+          'Krishna_Sample_Students.xlsx', 'Save Sample Excel File');
     }
   }
 
   Future<void> _importExcel() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
+    final res = await FilePicker.platform
+        .pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
     if (res == null || res.files.single.path == null) return;
     try {
       final bytes = File(res.files.single.path!).readAsBytesSync();
@@ -1075,7 +1273,8 @@ class _MainShellState extends State<MainShell> {
       final imported = <Student>[];
       for (int i = 1; i < sheet.rows.length; i++) {
         final r = sheet.rows[i];
-        String val(int idx) => idx < r.length ? (r[idx]?.value?.toString().trim() ?? '') : '';
+        String val(int idx) =>
+            idx < r.length ? (r[idx]?.value?.toString().trim() ?? '') : '';
         if (val(1).isEmpty) continue;
         imported.add(Student(
           id: '${DateTime.now().millisecondsSinceEpoch}_$i',
@@ -1113,31 +1312,50 @@ class _MainShellState extends State<MainShell> {
             title: const Row(
               children: [
                 CircleAvatar(
-                  radius: 18,
+                  radius: 16,
                   backgroundColor: Colors.amber,
-                  child: Icon(Icons.auto_awesome, size: 18, color: Colors.black87),
+                  child:
+                      Icon(Icons.auto_awesome, size: 16, color: Colors.black87),
                 ),
                 SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Krishna ID Studio PRO v2.0', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                    Text('SHREE KRISHNA GRAPHICS • AI ACTIVE', style: TextStyle(fontSize: 8, color: Colors.amber, fontWeight: FontWeight.bold)),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Krishna ID Studio PRO v2.0',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.bold)),
+                      Text('SHREE KRISHNA GRAPHICS',
+                          style: TextStyle(
+                              fontSize: 8,
+                              color: Colors.amber,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
                 ),
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: 'Check App Update',
+                icon: const Icon(Icons.system_update_alt, color: Colors.amber),
+                onPressed: () => _checkForUpdate(manual: true),
+              ),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF16A34A),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   ),
                   icon: const Icon(Icons.print, size: 16),
-                  label: const Text('A4 Print', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  onPressed: () => _directPrintProofPdf(perPage: 10, includeBack: false),
+                  label: const Text('A4 Print',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  onPressed: () =>
+                      _directPrintProofPdf(perPage: 10, includeBack: false),
                 ),
               ),
             ],
@@ -1156,10 +1374,14 @@ class _MainShellState extends State<MainShell> {
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: const [
-              NavigationDestination(icon: Icon(Icons.design_services), label: 'Studio'),
-              NavigationDestination(icon: Icon(Icons.camera_alt), label: 'Camera & AI'),
-              NavigationDestination(icon: Icon(Icons.table_chart), label: 'Bulk Data'),
-              NavigationDestination(icon: Icon(Icons.picture_as_pdf), label: 'Export'),
+              NavigationDestination(
+                  icon: Icon(Icons.design_services), label: 'Studio'),
+              NavigationDestination(
+                  icon: Icon(Icons.camera_alt), label: 'Camera & AI'),
+              NavigationDestination(
+                  icon: Icon(Icons.table_chart), label: 'Bulk Data'),
+              NavigationDestination(
+                  icon: Icon(Icons.picture_as_pdf), label: 'Export'),
             ],
           ),
         ),
@@ -1172,7 +1394,12 @@ class _MainShellState extends State<MainShell> {
                 children: [
                   const CircularProgressIndicator(color: Colors.amber),
                   const SizedBox(height: 14),
-                  Text(_busyText, style: const TextStyle(color: Colors.white, fontSize: 14, decoration: TextDecoration.none, fontWeight: FontWeight.bold)),
+                  Text(_busyText,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          decoration: TextDecoration.none,
+                          fontWeight: FontWeight.bold)),
                 ],
               ),
             ),
@@ -1201,7 +1428,8 @@ class _MainShellState extends State<MainShell> {
             const Spacer(),
             OutlinedButton.icon(
               icon: const Icon(Icons.screen_rotation, size: 16),
-              label: Text(_design.isHorizontal ? 'Horizontal' : 'Vertical', style: const TextStyle(fontSize: 12)),
+              label: Text(_design.isHorizontal ? 'Horizontal' : 'Vertical',
+                  style: const TextStyle(fontSize: 12)),
               onPressed: () {
                 setState(() => _design.isHorizontal = !_design.isHorizontal);
                 _saveData();
@@ -1221,7 +1449,9 @@ class _MainShellState extends State<MainShell> {
                   children: [
                     _buildLiveCardWidget(scale: 1.35),
                     const SizedBox(height: 12),
-                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close Zoom Preview')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Close Zoom Preview')),
                   ],
                 ),
               ),
@@ -1231,58 +1461,66 @@ class _MainShellState extends State<MainShell> {
         ),
         const SizedBox(height: 6),
         Center(
-          child: Text('Preview: ${_currentStudent.name} (Tap card to Zoom)', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+          child: Text('Preview: ${_currentStudent.name} (Tap card to Zoom)',
+              style: const TextStyle(fontSize: 11, color: Colors.white60)),
         ),
         const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.auto_awesome, color: Colors.amber, size: 20),
-                    SizedBox(width: 6),
-                    Text('AI Branded Smart Color Picker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.amber)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Upload any institution logo and tap the magical extractor button below. The algorithm will analyse the image to auto-generate a matching design palette.',
-                  style: TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-                const SizedBox(height: 10),
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.colorize_outlined),
-                  label: const Text('Extract AI Palette From Uploaded Logo'),
-                  onPressed: () async {
-                    if (_design.logoPath == null) {
-                      _toast('Uplad your logo first in tab 2!');
-                      return;
-                    }
-                    setState(() {
-                      _busy = true;
-                      _busyText = 'Evaluating branding tones...';
-                    });
-                    final colors = await ImageFxEngine.extractBrandingAIColors(_design.logoPath!);
-                    setState(() {
-                      _busy = false;
-                      _design.primaryColor = colors['primary']!;
-                      _design.accentColor = colors['accent']!;
-                    });
-                    _saveData();
-                    _toast('AI Applied Custom Primary & Secondary Palettes!');
-                  },
-                ),
-              ],
-            ),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: Colors.amber, size: 20),
+                  SizedBox(width: 6),
+                  Text('AI Branded Smart Color Picker',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: Colors.amber)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Upload school logo in Section 3 and tap below to auto-extract matching colors.',
+                style: TextStyle(fontSize: 11, color: Colors.white70),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.colorize_outlined),
+                label: const Text('Extract AI Palette From Uploaded Logo'),
+                onPressed: () async {
+                  if (_design.logoPath == null) {
+                    _toast('Upload your logo first in Section 3!');
+                    return;
+                  }
+                  setState(() {
+                    _busy = true;
+                    _busyText = 'Evaluating branding tones...';
+                  });
+                  final colors = await ImageFxEngine.extractBrandingAIColors(
+                      _design.logoPath!);
+                  setState(() {
+                    _busy = false;
+                    _design.primaryColor = colors['primary']!;
+                    _design.accentColor = colors['accent']!;
+                  });
+                  _saveData();
+                  _toast('AI Applied Custom Primary & Accent Colors!');
+                },
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 10),
         ExpansionTile(
           initiallyExpanded: true,
-          title: const Text('1. Template Library (25 Presets)', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('1. Template Library (25 Presets)',
+              style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
             GridView.builder(
               shrinkWrap: true,
@@ -1309,15 +1547,28 @@ class _MainShellState extends State<MainShell> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     decoration: BoxDecoration(
-                      color: active ? t.primary.withOpacity(0.35) : const Color(0xFF1E293B),
+                      color: active
+                          ? t.primary.withOpacity(0.35)
+                          : const Color(0xFF1E293B),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: active ? Colors.amber : Colors.white12, width: active ? 2 : 1),
+                      border: Border.all(
+                          color: active ? Colors.amber : Colors.white12,
+                          width: active ? 2 : 1),
                     ),
                     child: Row(
                       children: [
-                        CircleAvatar(radius: 8, backgroundColor: t.primary, child: CircleAvatar(radius: 4, backgroundColor: t.accent)),
+                        CircleAvatar(
+                            radius: 8,
+                            backgroundColor: t.primary,
+                            child: CircleAvatar(
+                                radius: 4, backgroundColor: t.accent)),
                         const SizedBox(width: 8),
-                        Expanded(child: Text('${i + 1}. ${t.name}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                        Expanded(
+                            child: Text('${i + 1}. ${t.name}',
+                                style: const TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w600),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis)),
                       ],
                     ),
                   ),
@@ -1328,17 +1579,18 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         ExpansionTile(
-          title: const Text('2. CorelDRAW Template Overlay', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('2. CorelDRAW Template Overlay',
+              style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               child: Text(
-                'Import blank PNG/JPG designs exported from CorelDRAW to act as customized card backdrops.',
+                'Import blank PNG/JPG designs exported from CorelDRAW to use as card background.',
                 style: TextStyle(fontSize: 11, color: Colors.white70),
               ),
             ),
             CheckboxListTile(
-              title: const Text('Enable Overlay Style'),
+              title: const Text('Enable CorelDRAW Overlay'),
               value: _design.applyOverlay,
               onChanged: (v) {
                 setState(() => _design.applyOverlay = v ?? false);
@@ -1346,15 +1598,21 @@ class _MainShellState extends State<MainShell> {
               },
             ),
             ListTile(
-              title: const Text('Load Graphic Template'),
-              subtitle: Text(_design.corelDrawOverlayPath != null ? 'CorelDRAW Backdrop Loaded' : 'No Template Set'),
+              title: const Text('Load CorelDRAW PNG / JPG'),
+              subtitle: Text(_design.corelDrawOverlayPath != null
+                  ? 'CorelDRAW Backdrop Loaded'
+                  : 'No Template Set'),
               trailing: const Icon(Icons.file_upload),
               onTap: () async {
-                final res = await FilePicker.platform.pickFiles(type: FileType.image);
+                final res =
+                    await FilePicker.platform.pickFiles(type: FileType.image);
                 if (res != null && res.files.single.path != null) {
-                  setState(() => _design.corelDrawOverlayPath = res.files.single.path);
+                  setState(() {
+                    _design.corelDrawOverlayPath = res.files.single.path;
+                    _design.applyOverlay = true;
+                  });
                   _saveData();
-                  _toast('Template Imported!');
+                  _toast('CorelDRAW Template Imported!');
                 }
               },
             ),
@@ -1362,12 +1620,17 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         ExpansionTile(
-          title: const Text('3. School / Org Info, Logo & Signs', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('3. School / Org Info, Logo & Sign',
+              style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
-            _textInput('School / Company Name', _design.orgName, (v) => _design.orgName = v),
-            _textInput('Tagline / Affiliation', _design.tagline, (v) => _design.tagline = v),
-            _textInput('Address & PIN', _design.orgAddress, (v) => _design.orgAddress = v),
-            _textInput('Emergency Helpline', _design.emergencyPhone, (v) => _design.emergencyPhone = v),
+            _textInput('School / Company Name', _design.orgName,
+                (v) => _design.orgName = v),
+            _textInput('Tagline / Affiliation', _design.tagline,
+                (v) => _design.tagline = v),
+            _textInput('Address & PIN', _design.orgAddress,
+                (v) => _design.orgAddress = v),
+            _textInput('Emergency Helpline', _design.emergencyPhone,
+                (v) => _design.emergencyPhone = v),
             Row(
               children: [
                 Expanded(
@@ -1375,10 +1638,12 @@ class _MainShellState extends State<MainShell> {
                     icon: const Icon(Icons.image),
                     label: const Text('Upload Logo'),
                     onPressed: () async {
-                      final f = await _picker.pickImage(source: ImageSource.gallery);
+                      final f =
+                          await _picker.pickImage(source: ImageSource.gallery);
                       if (f != null) {
                         setState(() => _design.logoPath = f.path);
                         _saveData();
+                        _toast('Logo Uploaded!');
                       }
                     },
                   ),
@@ -1387,9 +1652,10 @@ class _MainShellState extends State<MainShell> {
                 Expanded(
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.draw),
-                    label: const Text('Upload Signature'),
+                    label: const Text('Principal Sign'),
                     onPressed: () async {
-                      final f = await _picker.pickImage(source: ImageSource.gallery);
+                      final f =
+                          await _picker.pickImage(source: ImageSource.gallery);
                       if (f == null) return;
                       String finalPath = f.path;
 
@@ -1398,13 +1664,15 @@ class _MainShellState extends State<MainShell> {
                           _busy = true;
                           _busyText = 'Cleaning Signature Background...';
                         });
-                        finalPath = await ImageFxEngine.processSignatureTransparent(f.path);
+                        finalPath =
+                            await ImageFxEngine.processSignatureTransparent(
+                                f.path);
                         setState(() => _busy = false);
                       }
 
                       setState(() => _design.signPath = finalPath);
                       _saveData();
-                      _toast('Transparent Signature Applied Successfully!');
+                      _toast('Signature Applied!');
                     },
                   ),
                 ),
@@ -1422,18 +1690,26 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         ExpansionTile(
-          title: const Text('4. Slider Positions & Fonts', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('4. Slider Positions & Fonts',
+              style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
-            _sliderRow('School Name Font Size', _design.orgFontSize, 7, 16, (v) => _design.orgFontSize = v),
-            _sliderRow('Tagline Font Size', _design.taglineFontSize, 5, 11, (v) => _design.taglineFontSize = v),
-            _sliderRow('Student Info Font Size', _design.detailsFontSize, 5.5, 11, (v) => _design.detailsFontSize = v),
-            _sliderRow('Vertical Position (Adjust Details Down)', _design.detailsYOffset, 0, 20, (v) => _design.detailsYOffset = v),
+            _sliderRow('School Name Font Size', _design.orgFontSize, 7, 16,
+                (v) => _design.orgFontSize = v),
+            _sliderRow('Tagline Font Size', _design.taglineFontSize, 5, 11,
+                (v) => _design.taglineFontSize = v),
+            _sliderRow('Student Info Font Size', _design.detailsFontSize, 5.5,
+                11, (v) => _design.detailsFontSize = v),
+            _sliderRow('Vertical Position (Push Down)', _design.detailsYOffset,
+                0, 20, (v) => _design.detailsYOffset = v),
             const SizedBox(height: 6),
-            _colorPickerRow('Header Backing Color', _design.primaryColor, (c) => _design.primaryColor = c),
-            _colorPickerRow('Golden / Accent Highlights', _design.accentColor, (c) => _design.accentColor = c),
-            _colorPickerRow('Details & Subtitle Fonts Color', _design.detailsTextColor, (c) => _design.detailsTextColor = c),
+            _colorPickerRow('Header Color', _design.primaryColor,
+                (c) => _design.primaryColor = c),
+            _colorPickerRow('Accent Color', _design.accentColor,
+                (c) => _design.accentColor = c),
+            _colorPickerRow('Details Text Color', _design.detailsTextColor,
+                (c) => _design.detailsTextColor = c),
             SwitchListTile(
-              title: const Text('Auto QR Code Validation on ID'),
+              title: const Text('Auto QR Code on Card'),
               value: _design.showQr,
               onChanged: (v) {
                 setState(() => _design.showQr = v);
@@ -1443,10 +1719,14 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         ExpansionTile(
-          title: const Text('5. Back-Side Terms & Session', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('5. Back-Side Rules & Session',
+              style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
-            _textInput('Session Text', _design.sessionText, (v) => _design.sessionText = v),
-            _textInput('Back-Side Instructions', _design.backRules, (v) => _design.backRules = v, maxLines: 4),
+            _textInput('Session Text', _design.sessionText,
+                (v) => _design.sessionText = v),
+            _textInput('Back-Side Instructions', _design.backRules,
+                (v) => _design.backRules = v,
+                maxLines: 4),
           ],
         ),
         const SizedBox(height: 30),
@@ -1461,17 +1741,24 @@ class _MainShellState extends State<MainShell> {
       children: [
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(14)),
           child: Column(
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Student ${_selectedIdx + 1} of ${_students.length}', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+                  Text('Student ${_selectedIdx + 1} of ${_students.length}',
+                      style: const TextStyle(
+                          color: Colors.amber, fontWeight: FontWeight.bold)),
                   Row(
                     children: [
                       const Text('Auto-Next', style: TextStyle(fontSize: 12)),
-                      Switch(value: _autoAdvanceShoot, onChanged: (v) => setState(() => _autoAdvanceShoot = v)),
+                      Switch(
+                          value: _autoAdvanceShoot,
+                          onChanged: (v) =>
+                              setState(() => _autoAdvanceShoot = v)),
                     ],
                   ),
                 ],
@@ -1480,39 +1767,56 @@ class _MainShellState extends State<MainShell> {
               CircleAvatar(
                 radius: 56,
                 backgroundColor: Colors.white12,
-                backgroundImage: (s.photoPath != null && File(s.photoPath!).existsSync()) ? FileImage(File(s.photoPath!)) : null,
-                child: (s.photoPath == null || !File(s.photoPath!).existsSync()) ? const Icon(Icons.person, size: 48) : null,
+                backgroundImage:
+                    (s.photoPath != null && File(s.photoPath!).existsSync())
+                        ? FileImage(File(s.photoPath!))
+                        : null,
+                child:
+                    (s.photoPath == null || !File(s.photoPath!).existsSync())
+                        ? const Icon(Icons.person, size: 48)
+                        : null,
               ),
               const SizedBox(height: 10),
-              Text(s.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              Text('${s.className}  •  Roll No: ${s.rollNo}', style: const TextStyle(color: Colors.white70)),
-              const SizedBox(height: 16),
-              Card(
-                color: Colors.blue.withOpacity(0.15),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    children: [
-                      SwitchListTile(
-                        title: const Text('Background Replace (AI Engine)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                        subtitle: const Text('Converts typical photo backgrounds into matching portrait-colors', style: TextStyle(fontSize: 10, color: Colors.white70)),
-                        value: _design.usePhotoBackgroundChanger,
-                        onChanged: (v) {
-                          setState(() => _design.usePhotoBackgroundChanger = v);
-                          _saveData();
-                        },
-                      ),
-                      _colorPickerRow('Portrait Fill Color', _design.photoBgColor, (c) => _design.photoBgColor = c),
-                    ],
-                  ),
+              Text(s.name,
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold)),
+              Text('${s.className}  •  Roll No: ${s.rollNo}',
+                  style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(10)),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Auto Remove Photo Background',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold)),
+                      subtitle: const Text(
+                          'Replaces white/plain wall with selected studio color',
+                          style:
+                              TextStyle(fontSize: 10, color: Colors.white70)),
+                      value: _design.usePhotoBackgroundChanger,
+                      onChanged: (v) {
+                        setState(() => _design.usePhotoBackgroundChanger = v);
+                        _saveData();
+                      },
+                    ),
+                    _colorPickerRow('Studio BG Color', _design.photoBgColor,
+                        (c) => _design.photoBgColor = c),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), backgroundColor: const Color(0xFF2563EB)),
+                      style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          backgroundColor: const Color(0xFF2563EB)),
                       icon: const Icon(Icons.camera_alt),
                       label: const Text('NATIVE CAMERA'),
                       onPressed: () => _captureStudentPhoto(ImageSource.camera),
@@ -1521,10 +1825,12 @@ class _MainShellState extends State<MainShell> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                      style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14)),
                       icon: const Icon(Icons.photo_library),
                       label: const Text('GALLERY'),
-                      onPressed: () => _captureStudentPhoto(ImageSource.gallery),
+                      onPressed: () =>
+                          _captureStudentPhoto(ImageSource.gallery),
                     ),
                   ),
                 ],
@@ -1536,12 +1842,16 @@ class _MainShellState extends State<MainShell> {
                   TextButton.icon(
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('Previous'),
-                    onPressed: _selectedIdx > 0 ? () => setState(() => _selectedIdx--) : null,
+                    onPressed: _selectedIdx > 0
+                        ? () => setState(() => _selectedIdx--)
+                        : null,
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.arrow_forward),
                     label: const Text('Next Student'),
-                    onPressed: _selectedIdx < _students.length - 1 ? () => setState(() => _selectedIdx++) : null,
+                    onPressed: _selectedIdx < _students.length - 1
+                        ? () => setState(() => _selectedIdx++)
+                        : null,
                   ),
                 ],
               ),
@@ -1559,7 +1869,9 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _buildDataTab() {
-    final visible = _missingPhotoOnly ? _students.where((s) => s.photoPath == null).toList() : _students;
+    final visible = _missingPhotoOnly
+        ? _students.where((s) => s.photoPath == null).toList()
+        : _students;
     return Column(
       children: [
         Padding(
@@ -1568,9 +1880,18 @@ class _MainShellState extends State<MainShell> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.icon(icon: const Icon(Icons.person_add, size: 16), label: const Text('Add Student'), onPressed: () => _openStudentDialog()),
-              OutlinedButton.icon(icon: const Icon(Icons.upload_file, size: 16), label: const Text('Import Excel'), onPressed: _importExcel),
-              OutlinedButton.icon(icon: const Icon(Icons.download, size: 16), label: const Text('Sample Excel'), onPressed: _downloadSampleExcel),
+              FilledButton.icon(
+                  icon: const Icon(Icons.person_add, size: 16),
+                  label: const Text('Add Student'),
+                  onPressed: () => _openStudentDialog()),
+              OutlinedButton.icon(
+                  icon: const Icon(Icons.upload_file, size: 16),
+                  label: const Text('Import Excel'),
+                  onPressed: _importExcel),
+              OutlinedButton.icon(
+                  icon: const Icon(Icons.download, size: 16),
+                  label: const Text('Sample Excel'),
+                  onPressed: _downloadSampleExcel),
               FilterChip(
                 label: const Text('Missing Photo'),
                 selected: _missingPhotoOnly,
@@ -1587,17 +1908,28 @@ class _MainShellState extends State<MainShell> {
               final realIdx = _students.indexOf(s);
               return ListTile(
                 leading: CircleAvatar(
-                  backgroundImage: (s.photoPath != null && File(s.photoPath!).existsSync()) ? FileImage(File(s.photoPath!)) : null,
-                  child: (s.photoPath == null || !File(s.photoPath!).existsSync()) ? const Icon(Icons.person) : null,
+                  backgroundImage:
+                      (s.photoPath != null && File(s.photoPath!).existsSync())
+                          ? FileImage(File(s.photoPath!))
+                          : null,
+                  child:
+                      (s.photoPath == null || !File(s.photoPath!).existsSync())
+                          ? const Icon(Icons.person)
+                          : null,
                 ),
-                title: Text('${s.name} (${s.rollNo})', style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('${s.className} • PIN: ${s.pinCode} • ${s.mobile}'),
+                title: Text('${s.name} (${s.rollNo})',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle:
+                    Text('${s.className} • PIN: ${s.pinCode} • ${s.mobile}'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(icon: const Icon(Icons.edit, size: 18), onPressed: () => _openStudentDialog(existing: s)),
                     IconButton(
-                      icon: const Icon(Icons.delete, size: 18, color: Colors.redAccent),
+                        icon: const Icon(Icons.edit, size: 18),
+                        onPressed: () => _openStudentDialog(existing: s)),
+                    IconButton(
+                      icon: const Icon(Icons.delete,
+                          size: 18, color: Colors.redAccent),
                       onPressed: () {
                         setState(() => _students.removeAt(realIdx));
                         _saveData();
@@ -1625,28 +1957,28 @@ class _MainShellState extends State<MainShell> {
       children: [
         _exportCard(
           '1. Direct Print Proof PDF (10 Cards / A4 Sheet)',
-          'Auto-calculates offsets. Designed for high-density fast sheet layouts.',
+          'Opens native Android Print / Save PDF directly with cut marks.',
           Icons.print,
           const Color(0xFF16A34A),
           () => _directPrintProofPdf(perPage: 10, includeBack: false),
         ),
         _exportCard(
           '2. Direct Print Front + Back Duplex A4 PDF',
-          'Perfect alignment configurations matching card backs directly behind fronts.',
+          'Auto-mirrored back side for double-sided printing (10 Cards/A4).',
           Icons.flip,
           const Color(0xFF2563EB),
           () => _directPrintProofPdf(perPage: 10, includeBack: true),
         ),
         _exportCard(
           '3. Save A4 Proof PDF to Custom Folder',
-          'Export high-quality document versions anywhere on your device.',
+          'Choose your exact phone folder or share directly on WhatsApp.',
           Icons.folder,
           const Color(0xFFD97706),
           () => _saveA4PdfToFolder(perPage: 10, includeBack: true),
         ),
         _exportCard(
           '4. Save 9-Up Portrait A4 Sheet PDF',
-          '3x3 grid orientation featuring crop guidelines.',
+          '3x3 upright A4 layout with cut marks.',
           Icons.grid_view,
           const Color(0xFF7C3AED),
           () => _saveA4PdfToFolder(perPage: 9, includeBack: false),
@@ -1664,23 +1996,35 @@ class _MainShellState extends State<MainShell> {
           Icons.badge,
           const Color(0xFFDC2626),
           () async {
-            final bytes = await PdfEngine.generateSinglePdf(_currentStudent, _design, isBack: _showBack);
-            await _saveBytesWithFolderPopup(bytes, '${_currentStudent.rollNo}_CR80.pdf', 'Save Single CR80 PDF');
+            final bytes = await PdfEngine.generateSinglePdf(
+                _currentStudent, _design,
+                isBack: _showBack);
+            await _saveBytesWithFolderPopup(bytes,
+                '${_currentStudent.rollNo}_CR80.pdf', 'Save Single CR80 PDF');
           },
         ),
       ],
     );
   }
 
-  Widget _exportCard(String title, String sub, IconData icon, Color color, VoidCallback onTap) {
+  Widget _exportCard(String title, String sub, IconData icon, Color color,
+      VoidCallback onTap) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+      decoration: BoxDecoration(
+          color: const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white12)),
       child: ListTile(
         contentPadding: const EdgeInsets.all(14),
-        leading: CircleAvatar(backgroundColor: color, child: Icon(icon, color: Colors.white)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-        subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub, style: const TextStyle(fontSize: 11, color: Colors.white70))),
+        leading: CircleAvatar(
+            backgroundColor: color, child: Icon(icon, color: Colors.white)),
+        title: Text(title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(sub,
+                style: const TextStyle(fontSize: 11, color: Colors.white70))),
         onTap: onTap,
       ),
     );
@@ -1694,13 +2038,21 @@ class _MainShellState extends State<MainShell> {
     final accent = Color(_design.accentColor);
     final orgTxt = Color(_design.orgTextColor);
     final detTxt = Color(_design.detailsTextColor);
-    final overlayFile = _design.applyOverlay && _design.corelDrawOverlayPath != null ? File(_design.corelDrawOverlayPath!) : null;
+    final overlayFile =
+        _design.applyOverlay && _design.corelDrawOverlayPath != null
+            ? File(_design.corelDrawOverlayPath!)
+            : null;
 
     if (_showBack) {
       return Container(
         width: w,
         height: h,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)]),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: const [
+              BoxShadow(color: Colors.black54, blurRadius: 12)
+            ]),
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
@@ -1708,7 +2060,12 @@ class _MainShellState extends State<MainShell> {
               width: double.infinity,
               color: primary,
               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-              child: Text('RULES & INSTRUCTIONS', textAlign: TextAlign.center, style: TextStyle(color: orgTxt, fontSize: 9 * scale, fontWeight: FontWeight.bold)),
+              child: Text('RULES & INSTRUCTIONS',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: orgTxt,
+                      fontSize: 9 * scale,
+                      fontWeight: FontWeight.bold)),
             ),
             Container(height: 3, color: accent),
             Expanded(
@@ -1717,20 +2074,37 @@ class _MainShellState extends State<MainShell> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_design.backRules, style: TextStyle(color: detTxt, fontSize: 7.5 * scale, height: 1.4)),
+                    Text(_design.backRules,
+                        style: TextStyle(
+                            color: detTxt, fontSize: 7.5 * scale, height: 1.4)),
                     const SizedBox(height: 8),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(color: Colors.red.shade50, border: Border.all(color: Colors.red.shade200), borderRadius: BorderRadius.circular(4)),
-                      child: Text('Emergency: ${_design.emergencyPhone}', textAlign: TextAlign.center, style: TextStyle(color: Colors.red.shade900, fontSize: 7.5 * scale, fontWeight: FontWeight.bold)),
+                      decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          border: Border.all(color: Colors.red.shade200),
+                          borderRadius: BorderRadius.circular(4)),
+                      child: Text('Emergency: ${_design.emergencyPhone}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: Colors.red.shade900,
+                              fontSize: 7.5 * scale,
+                              fontWeight: FontWeight.bold)),
                     ),
                     const Spacer(),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(_design.sessionText, style: TextStyle(color: detTxt, fontSize: 7 * scale, fontWeight: FontWeight.bold)),
-                        Text('Principal Sign', style: TextStyle(color: Colors.grey.shade700, fontSize: 7 * scale)),
+                        Text(_design.sessionText,
+                            style: TextStyle(
+                                color: detTxt,
+                                fontSize: 7 * scale,
+                                fontWeight: FontWeight.bold)),
+                        Text('Principal Sign',
+                            style: TextStyle(
+                                color: Colors.grey.shade700,
+                                fontSize: 7 * scale)),
                       ],
                     ),
                   ],
@@ -1741,7 +2115,9 @@ class _MainShellState extends State<MainShell> {
               width: double.infinity,
               color: primary,
               padding: const EdgeInsets.all(4),
-              child: Text(_design.orgAddress, textAlign: TextAlign.center, style: TextStyle(color: orgTxt, fontSize: 6 * scale)),
+              child: Text(_design.orgAddress,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: orgTxt, fontSize: 6 * scale)),
             ),
           ],
         ),
@@ -1756,10 +2132,13 @@ class _MainShellState extends State<MainShell> {
         decoration: BoxDecoration(
           color: Colors.grey.shade200,
           border: Border.all(color: accent, width: 2),
-          borderRadius: BorderRadius.circular(_design.photoShape == 'circle' ? pwW / 2 : 6),
+          borderRadius: BorderRadius.circular(
+              _design.photoShape == 'circle' ? pwW / 2 : 6),
         ),
         clipBehavior: Clip.antiAlias,
-        child: hasPhoto ? Image.file(File(s.photoPath!), fit: BoxFit.cover) : const Icon(Icons.person, color: Colors.grey),
+        child: hasPhoto
+            ? Image.file(File(s.photoPath!), fit: BoxFit.cover)
+            : const Icon(Icons.person, color: Colors.grey),
       );
     }
 
@@ -1770,9 +2149,24 @@ class _MainShellState extends State<MainShell> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 42 * scale, child: Text(k, style: TextStyle(fontSize: _design.detailsFontSize * 0.9 * scale, fontWeight: FontWeight.bold, color: primary))),
-            Text(': ', style: TextStyle(fontSize: _design.detailsFontSize * 0.9 * scale, color: detTxt)),
-            Expanded(child: Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: _design.detailsFontSize * 0.9 * scale, color: detTxt))),
+            SizedBox(
+                width: 42 * scale,
+                child: Text(k,
+                    style: TextStyle(
+                        fontSize: _design.detailsFontSize * 0.9 * scale,
+                        fontWeight: FontWeight.bold,
+                        color: primary))),
+            Text(': ',
+                style: TextStyle(
+                    fontSize: _design.detailsFontSize * 0.9 * scale,
+                    color: detTxt)),
+            Expanded(
+                child: Text(v,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: _design.detailsFontSize * 0.9 * scale,
+                        color: detTxt))),
           ],
         ),
       );
@@ -1789,7 +2183,6 @@ class _MainShellState extends State<MainShell> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // Graphic overlays exported from software tools like CorelDRAW
           if (overlayFile != null && overlayFile.existsSync())
             Positioned.fill(
               child: Image.file(overlayFile, fit: BoxFit.fill),
@@ -1800,11 +2193,25 @@ class _MainShellState extends State<MainShell> {
                 Container(
                   width: double.infinity,
                   color: primary,
-                  padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
                   child: Column(
                     children: [
-                      Text(_design.orgName, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(color: orgTxt, fontSize: _design.orgFontSize * 0.9 * scale, fontWeight: FontWeight.bold)),
-                      Text(_design.tagline, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt.withOpacity(0.9), fontSize: _design.taglineFontSize * 0.9 * scale)),
+                      Text(_design.orgName,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          style: TextStyle(
+                              color: orgTxt,
+                              fontSize: _design.orgFontSize * 0.9 * scale,
+                              fontWeight: FontWeight.bold)),
+                      Text(_design.tagline,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: orgTxt.withOpacity(0.9),
+                              fontSize:
+                                  _design.taglineFontSize * 0.9 * scale)),
                     ],
                   ),
                 ),
@@ -1812,7 +2219,8 @@ class _MainShellState extends State<MainShell> {
               ],
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(7, 4 + _design.detailsYOffset * 0.5, 7, 3),
+                  padding: EdgeInsets.fromLTRB(
+                      7, 4 + _design.detailsYOffset * 0.5, 7, 3),
                   child: _design.isHorizontal
                       ? Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1823,8 +2231,20 @@ class _MainShellState extends State<MainShell> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(s.name.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
-                                  Text('${s.className} • Roll: ${s.rollNo}', style: TextStyle(fontSize: 7 * scale, fontWeight: FontWeight.bold, color: accent)),
+                                  Text(s.name.toUpperCase(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize:
+                                              (_design.detailsFontSize + 1.5) *
+                                                  scale,
+                                          fontWeight: FontWeight.bold,
+                                          color: primary)),
+                                  Text('${s.className} • Roll: ${s.rollNo}',
+                                      style: TextStyle(
+                                          fontSize: 7 * scale,
+                                          fontWeight: FontWeight.bold,
+                                          color: accent)),
                                   const SizedBox(height: 2),
                                   row('Father', s.fatherName),
                                   row('Mobile', s.mobile),
@@ -1838,12 +2258,27 @@ class _MainShellState extends State<MainShell> {
                           children: [
                             photoWidget(54 * scale, 66 * scale),
                             const SizedBox(height: 4),
-                            Text(s.name.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
+                            Text(s.name.toUpperCase(),
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize:
+                                        (_design.detailsFontSize + 1.5) * scale,
+                                    fontWeight: FontWeight.bold,
+                                    color: primary)),
                             Container(
                               margin: const EdgeInsets.only(top: 2, bottom: 4),
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-                              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
-                              child: Text('${s.className} | Roll: ${s.rollNo}', style: TextStyle(fontSize: 6.5 * scale, fontWeight: FontWeight.bold, color: Colors.white)),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                  color: accent,
+                                  borderRadius: BorderRadius.circular(10)),
+                              child: Text('${s.className} | Roll: ${s.rollNo}',
+                                  style: TextStyle(
+                                      fontSize: 6.5 * scale,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white)),
                             ),
                             row('Father', s.fatherName),
                             row('DOB', s.dob),
@@ -1854,20 +2289,28 @@ class _MainShellState extends State<MainShell> {
                             if (_design.showQr)
                               Align(
                                 alignment: Alignment.bottomLeft,
-                                child: QrImageView(data: '${s.rollNo}|${s.name}', version: QrVersions.auto, size: 24 * scale, padding: EdgeInsets.zero),
+                                child: QrImageView(
+                                    data: '${s.rollNo}|${s.name}',
+                                    version: QrVersions.auto,
+                                    size: 24 * scale,
+                                    padding: EdgeInsets.zero),
                               ),
                           ],
                         ),
                 ),
               ),
-              if (overlayFile == null || !overlayFile.existsSync()) ...[
+              if (overlayFile == null || !overlayFile.existsSync())
                 Container(
                   width: double.infinity,
                   color: primary,
-                  padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-                  child: Text(_design.orgAddress, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt, fontSize: 5.5 * scale)),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                  child: Text(_design.orgAddress,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: orgTxt, fontSize: 5.5 * scale)),
                 ),
-              ],
             ],
           ),
         ],
@@ -1875,13 +2318,17 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  Widget _textInput(String label, String initial, Function(String) onChange, {int maxLines = 1}) {
+  Widget _textInput(String label, String initial, Function(String) onChange,
+      {int maxLines = 1}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextFormField(
         initialValue: initial,
         maxLines: maxLines,
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+        decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+            isDense: true),
         onChanged: (v) {
           setState(() => onChange(v));
           _saveData();
@@ -1890,13 +2337,18 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  Widget _sliderRow(String label, double val, double min, double max, Function(double) onChange) {
+  Widget _sliderRow(String label, double val, double min, double max,
+      Function(double) onChange) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [Text(label, style: const TextStyle(fontSize: 12)), Text(val.toStringAsFixed(1), style: const TextStyle(color: Colors.amber, fontSize: 12))],
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12)),
+            Text(val.toStringAsFixed(1),
+                style: const TextStyle(color: Colors.amber, fontSize: 12))
+          ],
         ),
         Slider(
           value: val.clamp(min, max),
@@ -1912,12 +2364,25 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _colorPickerRow(String label, int current, Function(int) onSelect) {
-    const colors = [0xFF1E3A8A, 0xFF065F46, 0xFF991B1B, 0xFF0F172A, 0xFFC2410C, 0xFF581C87, 0xFFF59E0B, 0xFF0284C7, 0xFFFFFFFF, 0xFFE0F2FE];
+    const colors = [
+      0xFF1E3A8A,
+      0xFF065F46,
+      0xFF991B1B,
+      0xFF0F172A,
+      0xFFC2410C,
+      0xFF581C87,
+      0xFFF59E0B,
+      0xFF0284C7,
+      0xFFFFFFFF,
+      0xFFE0F2FE
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          SizedBox(width: 110, child: Text(label, style: const TextStyle(fontSize: 12))),
+          SizedBox(
+              width: 110,
+              child: Text(label, style: const TextStyle(fontSize: 12))),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -1935,7 +2400,10 @@ class _MainShellState extends State<MainShell> {
                       decoration: BoxDecoration(
                         color: Color(c),
                         shape: BoxShape.circle,
-                        border: Border.all(color: current == c ? Colors.amber : Colors.white30, width: current == c ? 2.5 : 1),
+                        border: Border.all(
+                            color:
+                                current == c ? Colors.amber : Colors.white30,
+                            width: current == c ? 2.5 : 1),
                       ),
                     ),
                   );
@@ -1949,7 +2417,8 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _openStudentDialog({Student? existing}) async {
-    final roll = TextEditingController(text: existing?.rollNo ?? '${101 + _students.length}');
+    final roll = TextEditingController(
+        text: existing?.rollNo ?? '${101 + _students.length}');
     final name = TextEditingController(text: existing?.name ?? '');
     final cls = TextEditingController(text: existing?.className ?? 'Class 10-A');
     final father = TextEditingController(text: existing?.fatherName ?? '');
@@ -1967,20 +2436,40 @@ class _MainShellState extends State<MainShell> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: roll, decoration: const InputDecoration(labelText: 'Roll No / ID')),
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'Full Name')),
-              TextField(controller: cls, decoration: const InputDecoration(labelText: 'Class / Designation')),
-              TextField(controller: father, decoration: const InputDecoration(labelText: 'Father Name')),
-              TextField(controller: dob, decoration: const InputDecoration(labelText: 'DOB')),
-              TextField(controller: mob, decoration: const InputDecoration(labelText: 'Mobile No')),
-              TextField(controller: bg, decoration: const InputDecoration(labelText: 'Blood Group')),
-              TextField(controller: addr, decoration: const InputDecoration(labelText: 'Address')),
-              TextField(controller: pin, decoration: const InputDecoration(labelText: 'PIN Code')),
+              TextField(
+                  controller: roll,
+                  decoration: const InputDecoration(labelText: 'Roll No / ID')),
+              TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Full Name')),
+              TextField(
+                  controller: cls,
+                  decoration:
+                      const InputDecoration(labelText: 'Class / Designation')),
+              TextField(
+                  controller: father,
+                  decoration: const InputDecoration(labelText: 'Father Name')),
+              TextField(
+                  controller: dob,
+                  decoration: const InputDecoration(labelText: 'DOB')),
+              TextField(
+                  controller: mob,
+                  decoration: const InputDecoration(labelText: 'Mobile No')),
+              TextField(
+                  controller: bg,
+                  decoration: const InputDecoration(labelText: 'Blood Group')),
+              TextField(
+                  controller: addr,
+                  decoration: const InputDecoration(labelText: 'Address')),
+              TextField(
+                  controller: pin,
+                  decoration: const InputDecoration(labelText: 'PIN Code')),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
               if (name.text.trim().isEmpty) return;
