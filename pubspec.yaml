@@ -1,25 +1,40 @@
 name: krishna_id_maker
-description: Krishna ID Card Maker Pro by Shree Krishna Graphics
+description: Krishna ID Card Maker PRO v2.0
 publish_to: 'none'
-version: 2.0.0+1
+version: 2.0.0+2
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  pdf: 3.11.1
-  printing: 5.13.4
-  image_picker: 1.1.2
-  file_picker: 8.1.4
-  path_provider: 2.1.4
-  shared_preferences: 2.3.3
-  share_plus: 10.1.2
-  archive: 3.6.1
-  excel: 4.0.6
-  qr_flutter: 4.1.0
+  cupertino_icons: ^1.0.6
+  pdf: ^3.11.1
+  printing: ^5.13.2
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+  share_plus: ^10.0.2
+  archive: ^3.6.1
+  excel: ^4.0.6
+  qr_flutter: ^4.1.0
+  http: ^1.2.2
+  image: ^4.2.0
+  open_filex: ^4.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "icon.png"
+  adaptive_icon_background: "#0B1120"
+  adaptive_icon_foreground: "icon.png"
 
 flutter:
   uses-material-design: true
-  
