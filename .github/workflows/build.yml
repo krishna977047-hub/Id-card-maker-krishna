@@ -36,15 +36,15 @@ jobs:
           fi
 
       - name: Decode Permanent Keystore (If Configured)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app_build/android/app/krishna.jks
-            cat <<EOF > app_build/android/key.properties
-          storePassword=${{ secrets.STORE_PASSWORD }}
-          keyPassword=${{ secrets.KEY_PASSWORD }}
-          keyAlias=${{ secrets.KEY_ALIAS }}
-          storeFile=krishna.jks
-          EOF
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > app_build/android/app/krishna.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=krishna.jks\n" "$KS_STORE_PASS" "$KS_KEY_PASS" "$KS_ALIAS" > app_build/android/key.properties
           fi
 
       - name: Configure App Name, Signing & Permissions
@@ -102,7 +102,7 @@ jobs:
           gh release create "${{ env.BUILD_TAG }}" "$APK_NAME" \
             --title "Krishna ID Maker ${{ env.BUILD_TAG }}" \
             --notes "Automatic update from Shree Krishna Graphics" \
-            --latest
+            --latest || true
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
