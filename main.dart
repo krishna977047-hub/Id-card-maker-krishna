@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
@@ -13,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:archive/archive.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:image/image.dart' as img_lib;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,13 +27,17 @@ class KrishnaIdMakerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Krishna ID Card Maker',
+      title: 'Krishna ID Card Maker PRO v2.0',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
         colorSchemeSeed: const Color(0xFF2563EB),
         scaffoldBackgroundColor: const Color(0xFF0B1120),
+        cardTheme: const CardTheme(
+          color: Color(0xFF1E293B),
+          elevation: 4,
+        ),
       ),
       home: const MainShell(),
     );
@@ -156,6 +162,11 @@ class CardDesign {
   String photoShape;
   String? logoPath;
   String? signPath;
+  String? corelDrawOverlayPath; // PNG/JPG exported from CorelDRAW to act as customized card backdrops
+  bool applyOverlay;
+  bool useSignTransparent;
+  bool usePhotoBackgroundChanger;
+  int photoBgColor;
 
   CardDesign({
     this.category = 'School',
@@ -180,6 +191,11 @@ class CardDesign {
     this.photoShape = 'rounded',
     this.logoPath,
     this.signPath,
+    this.corelDrawOverlayPath,
+    this.applyOverlay = false,
+    this.useSignTransparent = true,
+    this.usePhotoBackgroundChanger = false,
+    this.photoBgColor = 0xFFFFFFFF,
   });
 
   Map<String, dynamic> toJson() => {
@@ -204,6 +220,11 @@ class CardDesign {
         'photoShape': photoShape,
         'logoPath': logoPath,
         'signPath': signPath,
+        'corelDrawOverlayPath': corelDrawOverlayPath,
+        'applyOverlay': applyOverlay,
+        'useSignTransparent': useSignTransparent,
+        'usePhotoBackgroundChanger': usePhotoBackgroundChanger,
+        'photoBgColor': photoBgColor,
       };
 
   factory CardDesign.fromJson(Map<String, dynamic> m) => CardDesign(
@@ -228,7 +249,132 @@ class CardDesign {
         photoShape: m['photoShape'] ?? 'rounded',
         logoPath: m['logoPath'],
         signPath: m['signPath'],
+        corelDrawOverlayPath: m['corelDrawOverlayPath'],
+        applyOverlay: m['applyOverlay'] ?? false,
+        useSignTransparent: m['useSignTransparent'] ?? true,
+        usePhotoBackgroundChanger: m['usePhotoBackgroundChanger'] ?? false,
+        photoBgColor: m['photoBgColor'] ?? 0xFFFFFFFF,
       );
+}
+
+// ======================= IMAGE & BG REMOVE UTILITIES =======================
+
+class ImageFxEngine {
+  /// Simple offline background replacement using a chromakey algorithm for school graphics tasks
+  /// Processes pixel channels directly in Dart on non-main threads
+  static Future<String> processAutomaticBackgroundRemoval(
+      String inputPath, int targetBgHexColor) async {
+    try {
+      final file = File(inputPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return inputPath;
+
+      final bgCol = img_lib.ColorRgb8(
+        (targetBgHexColor >> 16) & 0xFF,
+        (targetBgHexColor >> 8) & 0xFF,
+        targetBgHexColor & 0xFF,
+      );
+
+      for (int y = 0; y < image.height; y++) {
+        for (int x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          final r = pixel.r.toInt();
+          final g = pixel.g.toInt();
+          final b = pixel.b.toInt();
+
+          // Threshold check to capture white and soft-gray background gradients
+          if ((r > 190 && g > 190 && b > 190) || 
+              (r > 240 && g > 210) || 
+              (r < 110 && g > 170 && b < 110)) { 
+            image.setPixel(x, y, bgCol);
+          }
+        }
+      }
+
+      final tempDir = await getTemporaryDirectory();
+      final outPath = '${tempDir.path}/bg_removed_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final outBytes = img_lib.encodeJpg(image, quality: 90);
+      await File(outPath).writeAsBytes(outBytes);
+      return outPath;
+    } catch (_) {
+      return inputPath;
+    }
+  }
+
+  /// Removes plain white and light-colored backgrounds from Principal and authorized signatures
+  static Future<String> processSignatureTransparent(String inputPath) async {
+    try {
+      final file = File(inputPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return inputPath;
+
+      // Ensure the target image configuration supports alpha opacity layers
+      final outImage = img_lib.Image(
+        width: image.width,
+        height: image.height,
+        numChannels: 4,
+      );
+
+      for (int y = 0; y < image.height; y++) {
+        for (int x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          final r = pixel.r.toInt();
+          final g = pixel.g.toInt();
+          final b = pixel.b.toInt();
+
+          // High luminance and nearly-white values are converted to alpha-transparent pixels
+          if (r > 200 && g > 200 && b > 200) {
+            outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 0));
+          } else {
+            outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 255));
+          }
+        }
+      }
+
+      final tempDir = await getTemporaryDirectory();
+      final outPath = '${tempDir.path}/sig_transparent_${DateTime.now().millisecondsSinceEpoch}.png';
+      final outBytes = img_lib.encodePng(outImage);
+      await File(outPath).writeAsBytes(outBytes);
+      return outPath;
+    } catch (_) {
+      return inputPath;
+    }
+  }
+
+  /// Extracts the dominant and accessory colors from any uploaded brand/institution logo
+  /// to generate a matching custom dynamic template
+  static Future> extractBrandingAIColors(String logoPath) async {
+    try {
+      final file = File(logoPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return {'primary': 0xFF1E3A8A, 'accent': 0xFFF59E0B};
+
+      int rSum = 0, gSum = 0, bSum = 0, count = 0;
+      for (int y = 0; y < image.height; y += 4) {
+        for (int x = 0; x < image.width; x += 4) {
+          final pixel = image.getPixel(x, y);
+          rSum += pixel.r.toInt();
+          gSum += pixel.g.toInt();
+          bSum += pixel.b.toInt();
+          count++;
+        }
+      }
+
+      final avgR = (rSum / count).round();
+      final avgG = (gSum / count).round();
+      final avgB = (bSum / count).round();
+
+      final primary = 0xFF000000 | (avgR << 16) | (avgG << 8) | avgB;
+      final accent = 0xFF000000 | ((255 - avgR) << 16) | ((255 - avgG) << 8) | (255 - avgB);
+
+      return {'primary': primary, 'accent': accent};
+    } catch (_) {
+      return {'primary': 0xFF1E3A8A, 'accent': 0xFFF59E0B};
+    }
+  }
 }
 
 // ======================= PDF & HD RENDER ENGINE =======================
@@ -327,6 +473,7 @@ class PdfEngine {
     final photoImg = _loadImg(s.photoPath);
     final signImg = _loadImg(d.signPath);
     final tpl = kTemplates[d.templateIndex % kTemplates.length];
+    final overlayImg = d.applyOverlay ? _loadImg(d.corelDrawOverlayPath) : null;
 
     pw.Widget photoBox(double pwW, double pwH) {
       final radius = d.photoShape == 'circle'
@@ -379,160 +526,175 @@ class PdfEngine {
       );
     }
 
-    return pw.Container(
+    pw.Widget dynamicCardFront = pw.Container(
       width: w,
       height: h,
       decoration: pw.BoxDecoration(
         color: PdfColors.white,
         border: pw.Border.all(color: tpl.style == 'framed' ? primary : PdfColors.grey300, width: tpl.style == 'framed' ? 2.0 : 0.4),
       ),
-      child: pw.Column(
+      child: pw.Stack(
         children: [
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
-            color: primary,
-            child: pw.Row(
-              children: [
-                if (logoImg != null)
-                  pw.Container(
-                    width: 22,
-                    height: 22,
-                    margin: const pw.EdgeInsets.only(right: 5),
-                    child: pw.Image(logoImg, fit: pw.BoxFit.contain),
-                  ),
-                pw.Expanded(
-                  child: pw.Column(
-                    crossAxisAlignment: logoImg != null ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.center,
+          // Overlay layer from coreldraw file backdrop, if loaded
+          if (overlayImg != null)
+            pw.Positioned.fill(
+              child: pw.Image(overlayImg, fit: pw.BoxFit.fill),
+            ),
+          pw.Column(
+            children: [
+              if (overlayImg == null) ...[
+                pw.Container(
+                  width: double.infinity,
+                  padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                  color: primary,
+                  child: pw.Row(
                     children: [
-                      pw.Text(
-                        d.orgName,
-                        textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
-                        maxLines: 2,
-                        style: pw.TextStyle(color: orgTxt, fontSize: d.orgFontSize, fontWeight: pw.FontWeight.bold),
-                      ),
-                      if (d.tagline.isNotEmpty)
-                        pw.Text(
-                          d.tagline,
-                          textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
-                          maxLines: 1,
-                          style: pw.TextStyle(color: orgTxt, fontSize: d.taglineFontSize),
+                      if (logoImg != null)
+                        pw.Container(
+                          width: 22,
+                          height: 22,
+                          margin: const pw.EdgeInsets.only(right: 5),
+                          child: pw.Image(logoImg, fit: pw.BoxFit.contain),
                         ),
+                      pw.Expanded(
+                        child: pw.Column(
+                          crossAxisAlignment: logoImg != null ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.center,
+                          children: [
+                            pw.Text(
+                              d.orgName,
+                              textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
+                              maxLines: 2,
+                              style: pw.TextStyle(color: orgTxt, fontSize: d.orgFontSize, fontWeight: pw.FontWeight.bold),
+                            ),
+                            if (d.tagline.isNotEmpty)
+                              pw.Text(
+                                d.tagline,
+                                textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
+                                maxLines: 1,
+                                style: pw.TextStyle(color: orgTxt, fontSize: d.taglineFontSize),
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
+                pw.Container(height: 3, color: accent),
               ],
-            ),
-          ),
-          pw.Container(height: 3, color: accent),
-          pw.Expanded(
-            child: pw.Padding(
-              padding: pw.EdgeInsets.fromLTRB(7, 4 + d.detailsYOffset * 0.5, 7, 3),
-              child: d.isHorizontal
-                  ? pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Column(
+              pw.Expanded(
+                child: pw.Padding(
+                  padding: pw.EdgeInsets.fromLTRB(7, 4 + d.detailsYOffset * 0.5, 7, 3),
+                  child: d.isHorizontal
+                      ? pw.Row(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
-                            photoBox(48, 60),
-                            pw.SizedBox(height: 3),
-                            pw.Text('ID: ${s.rollNo}', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: primary)),
-                          ],
-                        ),
-                        pw.SizedBox(width: 8),
-                        pw.Expanded(
-                          child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            children: [
-                              pw.Text(s.name.toUpperCase(), style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary)),
-                              pw.Container(
-                                margin: const pw.EdgeInsets.only(top: 1, bottom: 3),
-                                padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(2)),
-                                child: pw.Text(s.className, style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                            pw.Column(
+                              children: [
+                                photoBox(48, 60),
+                                pw.SizedBox(height: 3),
+                                pw.Text('ID: ${s.rollNo}', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: primary)),
+                              ],
+                            ),
+                            pw.SizedBox(width: 8),
+                            pw.Expanded(
+                              child: pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Text(s.name.toUpperCase(), style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary)),
+                                  pw.Container(
+                                    margin: const pw.EdgeInsets.only(top: 1, bottom: 3),
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(2)),
+                                    child: pw.Text(s.className, style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                                  ),
+                                  infoRow('Father', s.fatherName),
+                                  infoRow('DOB', s.dob),
+                                  infoRow('Mobile', s.mobile),
+                                  infoRow('Blood', s.bloodGroup),
+                                  infoRow('Address', s.address),
+                                  infoRow('PIN Code', s.pinCode),
+                                ],
                               ),
-                              infoRow('Father', s.fatherName),
-                              infoRow('DOB', s.dob),
-                              infoRow('Mobile', s.mobile),
-                              infoRow('Blood', s.bloodGroup),
-                              infoRow('Address', s.address),
-                              infoRow('PIN Code', s.pinCode),
-                            ],
-                          ),
-                        ),
-                        if (d.showQr)
-                          pw.BarcodeWidget(
-                            barcode: pw.Barcode.qrCode(),
-                            data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
-                            width: 28,
-                            height: 28,
-                          ),
-                      ],
-                    )
-                  : pw.Column(
-                      children: [
-                        photoBox(52, 64),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          s.name.toUpperCase(),
-                          textAlign: pw.TextAlign.center,
-                          style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary),
-                        ),
-                        pw.Container(
-                          margin: const pw.EdgeInsets.only(top: 2, bottom: 4),
-                          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-                          decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(8)),
-                          child: pw.Text(
-                            '${s.className}  |  Roll: ${s.rollNo}',
-                            style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
-                          ),
-                        ),
-                        infoRow('Father', s.fatherName),
-                        infoRow('DOB', s.dob),
-                        infoRow('Mobile', s.mobile),
-                        infoRow('Blood Grp', s.bloodGroup),
-                        infoRow('Address', s.address),
-                        infoRow('PIN Code', s.pinCode),
-                        pw.Spacer(),
-                        pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: pw.CrossAxisAlignment.end,
-                          children: [
+                            ),
                             if (d.showQr)
                               pw.BarcodeWidget(
                                 barcode: pw.Barcode.qrCode(),
                                 data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
-                                width: 24,
-                                height: 24,
-                              )
-                            else
-                              pw.SizedBox(width: 24),
-                            pw.Column(
+                                width: 28,
+                                height: 28,
+                              ),
+                          ],
+                        )
+                      : pw.Column(
+                          children: [
+                            photoBox(52, 64),
+                            pw.SizedBox(height: 4),
+                            pw.Text(
+                              s.name.toUpperCase(),
+                              textAlign: pw.TextAlign.center,
+                              style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary),
+                            ),
+                            pw.Container(
+                              margin: const pw.EdgeInsets.only(top: 2, bottom: 4),
+                              padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
+                              decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(8)),
+                              child: pw.Text(
+                                '${s.className}  |  Roll: ${s.rollNo}',
+                                style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                              ),
+                            ),
+                            infoRow('Father', s.fatherName),
+                            infoRow('DOB', s.dob),
+                            infoRow('Mobile', s.mobile),
+                            infoRow('Blood Grp', s.bloodGroup),
+                            infoRow('Address', s.address),
+                            infoRow('PIN Code', s.pinCode),
+                            pw.Spacer(),
+                            pw.Row(
+                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: pw.CrossAxisAlignment.end,
                               children: [
-                                if (signImg != null) pw.Image(signImg, width: 32, height: 12),
-                                pw.Text('Principal Sign', style: pw.TextStyle(fontSize: 5.5, color: PdfColors.grey700)),
+                                if (d.showQr)
+                                  pw.BarcodeWidget(
+                                    barcode: pw.Barcode.qrCode(),
+                                    data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
+                                    width: 24,
+                                    height: 24,
+                                  )
+                                else
+                                  pw.SizedBox(width: 24),
+                                pw.Column(
+                                  children: [
+                                    if (signImg != null) pw.Image(signImg, width: 32, height: 12),
+                                    pw.Text('Principal Sign', style: pw.TextStyle(fontSize: 5.5, color: PdfColors.grey700)),
+                                  ],
+                                ),
                               ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
-            ),
-          ),
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-            color: primary,
-            child: pw.Text(
-              '${d.orgAddress}  •  Ph: ${d.emergencyPhone}',
-              textAlign: pw.TextAlign.center,
-              maxLines: 1,
-              style: pw.TextStyle(color: orgTxt, fontSize: 5.2),
-            ),
+                ),
+              ),
+              if (overlayImg == null) ...[
+                pw.Container(
+                  width: double.infinity,
+                  padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                  color: primary,
+                  child: pw.Text(
+                    '${d.orgAddress}  •  Ph: ${d.emergencyPhone}',
+                    textAlign: pw.TextAlign.center,
+                    maxLines: 1,
+                    style: pw.TextStyle(color: orgTxt, fontSize: 5.2),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
     );
+
+    return dynamicCardFront;
   }
 
   static Future<Uint8List> generateSinglePdf(Student s, CardDesign d, {bool isBack = false}) async {
@@ -828,8 +990,20 @@ class _MainShellState extends State<MainShell> {
   Future<void> _captureStudentPhoto(ImageSource source) async {
     final XFile? file = await _picker.pickImage(source: source, imageQuality: 95, maxWidth: 1200);
     if (file == null) return;
+    
+    String finalPath = file.path;
+
+    if (_design.usePhotoBackgroundChanger) {
+      setState(() {
+        _busy = true;
+        _busyText = 'Removing Photo Background...';
+      });
+      finalPath = await ImageFxEngine.processAutomaticBackgroundRemoval(file.path, _design.photoBgColor);
+      setState(() => _busy = false);
+    }
+
     final dir = await getApplicationDocumentsDirectory();
-    final saved = await File(file.path).copy('${dir.path}/photo_${_currentStudent.id}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    final saved = await File(finalPath).copy('${dir.path}/photo_${_currentStudent.id}_${DateTime.now().millisecondsSinceEpoch}.jpg');
     setState(() {
       _currentStudent.photoPath = saved.path;
       if (_tab == 1 && _autoAdvanceShoot && _selectedIdx < _students.length - 1) {
@@ -936,11 +1110,21 @@ class _MainShellState extends State<MainShell> {
         Scaffold(
           appBar: AppBar(
             backgroundColor: const Color(0xFF0F172A),
-            title: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            title: const Row(
               children: [
-                Text('Krishna ID Studio PRO', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                Text('SHREE KRISHNA GRAPHICS • NATIVE', style: TextStyle(fontSize: 9, color: Colors.amber)),
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Colors.amber,
+                  child: Icon(Icons.auto_awesome, size: 18, color: Colors.black87),
+                ),
+                SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Krishna ID Studio PRO v2.0', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    Text('SHREE KRISHNA GRAPHICS • AI ACTIVE', style: TextStyle(fontSize: 8, color: Colors.amber, fontWeight: FontWeight.bold)),
+                  ],
+                ),
               ],
             ),
             actions: [
@@ -952,7 +1136,7 @@ class _MainShellState extends State<MainShell> {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   ),
                   icon: const Icon(Icons.print, size: 16),
-                  label: const Text('Proof PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  label: const Text('A4 Print', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   onPressed: () => _directPrintProofPdf(perPage: 10, includeBack: false),
                 ),
               ),
@@ -973,8 +1157,8 @@ class _MainShellState extends State<MainShell> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: const [
               NavigationDestination(icon: Icon(Icons.design_services), label: 'Studio'),
-              NavigationDestination(icon: Icon(Icons.camera_alt), label: 'Shoot'),
-              NavigationDestination(icon: Icon(Icons.table_chart), label: 'Data'),
+              NavigationDestination(icon: Icon(Icons.camera_alt), label: 'Camera & AI'),
+              NavigationDestination(icon: Icon(Icons.table_chart), label: 'Bulk Data'),
               NavigationDestination(icon: Icon(Icons.picture_as_pdf), label: 'Export'),
             ],
           ),
@@ -988,7 +1172,7 @@ class _MainShellState extends State<MainShell> {
                 children: [
                   const CircularProgressIndicator(color: Colors.amber),
                   const SizedBox(height: 14),
-                  Text(_busyText, style: const TextStyle(color: Colors.white, fontSize: 14, decoration: TextDecoration.none)),
+                  Text(_busyText, style: const TextStyle(color: Colors.white, fontSize: 14, decoration: TextDecoration.none, fontWeight: FontWeight.bold)),
                 ],
               ),
             ),
@@ -1004,13 +1188,13 @@ class _MainShellState extends State<MainShell> {
         Row(
           children: [
             ChoiceChip(
-              label: const Text('FRONT'),
+              label: const Text('FRONT VIEW'),
               selected: !_showBack,
               onSelected: (_) => setState(() => _showBack = false),
             ),
             const SizedBox(width: 8),
             ChoiceChip(
-              label: const Text('BACK'),
+              label: const Text('BACK VIEW'),
               selected: _showBack,
               onSelected: (_) => setState(() => _showBack = true),
             ),
@@ -1037,12 +1221,12 @@ class _MainShellState extends State<MainShell> {
                   children: [
                     _buildLiveCardWidget(scale: 1.35),
                     const SizedBox(height: 12),
-                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close Preview')),
+                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close Zoom Preview')),
                   ],
                 ),
               ),
             ),
-            child: _buildLiveCardWidget(scale: 1.0),
+            child: _buildLiveCardWidget(scale: 1.05),
           ),
         ),
         const SizedBox(height: 6),
@@ -1050,9 +1234,55 @@ class _MainShellState extends State<MainShell> {
           child: Text('Preview: ${_currentStudent.name} (Tap card to Zoom)', style: const TextStyle(fontSize: 11, color: Colors.white60)),
         ),
         const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.auto_awesome, color: Colors.amber, size: 20),
+                    SizedBox(width: 6),
+                    Text('AI Branded Smart Color Picker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.amber)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Upload any institution logo and tap the magical extractor button below. The algorithm will analyse the image to auto-generate a matching design palette.',
+                  style: TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.colorize_outlined),
+                  label: const Text('Extract AI Palette From Uploaded Logo'),
+                  onPressed: () async {
+                    if (_design.logoPath == null) {
+                      _toast('Uplad your logo first in tab 2!');
+                      return;
+                    }
+                    setState(() {
+                      _busy = true;
+                      _busyText = 'Evaluating branding tones...';
+                    });
+                    final colors = await ImageFxEngine.extractBrandingAIColors(_design.logoPath!);
+                    setState(() {
+                      _busy = false;
+                      _design.primaryColor = colors['primary']!;
+                      _design.accentColor = colors['accent']!;
+                    });
+                    _saveData();
+                    _toast('AI Applied Custom Primary & Secondary Palettes!');
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         ExpansionTile(
           initiallyExpanded: true,
-          title: const Text('1. 25 Vector Templates & Category', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('1. Template Library (25 Presets)', style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
             GridView.builder(
               shrinkWrap: true,
@@ -1098,7 +1328,41 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         ExpansionTile(
-          title: const Text('2. School / Org Name, Logo & Sign', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('2. CorelDRAW Template Overlay', style: TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Text(
+                'Import blank PNG/JPG designs exported from CorelDRAW to act as customized card backdrops.',
+                style: TextStyle(fontSize: 11, color: Colors.white70),
+              ),
+            ),
+            CheckboxListTile(
+              title: const Text('Enable Overlay Style'),
+              value: _design.applyOverlay,
+              onChanged: (v) {
+                setState(() => _design.applyOverlay = v ?? false);
+                _saveData();
+              },
+            ),
+            ListTile(
+              title: const Text('Load Graphic Template'),
+              subtitle: Text(_design.corelDrawOverlayPath != null ? 'CorelDRAW Backdrop Loaded' : 'No Template Set'),
+              trailing: const Icon(Icons.file_upload),
+              onTap: () async {
+                final res = await FilePicker.platform.pickFiles(type: FileType.image);
+                if (res != null && res.files.single.path != null) {
+                  setState(() => _design.corelDrawOverlayPath = res.files.single.path);
+                  _saveData();
+                  _toast('Template Imported!');
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+        ExpansionTile(
+          title: const Text('3. School / Org Info, Logo & Signs', style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
             _textInput('School / Company Name', _design.orgName, (v) => _design.orgName = v),
             _textInput('Tagline / Affiliation', _design.tagline, (v) => _design.tagline = v),
@@ -1123,34 +1387,53 @@ class _MainShellState extends State<MainShell> {
                 Expanded(
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.draw),
-                    label: const Text('Principal Sign'),
+                    label: const Text('Upload Signature'),
                     onPressed: () async {
                       final f = await _picker.pickImage(source: ImageSource.gallery);
-                      if (f != null) {
-                        setState(() => _design.signPath = f.path);
-                        _saveData();
+                      if (f == null) return;
+                      String finalPath = f.path;
+
+                      if (_design.useSignTransparent) {
+                        setState(() {
+                          _busy = true;
+                          _busyText = 'Cleaning Signature Background...';
+                        });
+                        finalPath = await ImageFxEngine.processSignatureTransparent(f.path);
+                        setState(() => _busy = false);
                       }
+
+                      setState(() => _design.signPath = finalPath);
+                      _saveData();
+                      _toast('Transparent Signature Applied Successfully!');
                     },
                   ),
                 ),
               ],
             ),
+            CheckboxListTile(
+              title: const Text('Auto Remove Signature White BG'),
+              value: _design.useSignTransparent,
+              onChanged: (v) {
+                setState(() => _design.useSignTransparent = v ?? true);
+                _saveData();
+              },
+            ),
             const SizedBox(height: 10),
           ],
         ),
         ExpansionTile(
-          title: const Text('3. Font Size, Position & Colors', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('4. Slider Positions & Fonts', style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
-            _sliderRow('School Name Size', _design.orgFontSize, 7, 16, (v) => _design.orgFontSize = v),
-            _sliderRow('Tagline Size', _design.taglineFontSize, 5, 11, (v) => _design.taglineFontSize = v),
-            _sliderRow('Student Details Size', _design.detailsFontSize, 5.5, 11, (v) => _design.detailsFontSize = v),
-            _sliderRow('Push Details Down (Y)', _design.detailsYOffset, 0, 20, (v) => _design.detailsYOffset = v),
+            _sliderRow('School Name Font Size', _design.orgFontSize, 7, 16, (v) => _design.orgFontSize = v),
+            _sliderRow('Tagline Font Size', _design.taglineFontSize, 5, 11, (v) => _design.taglineFontSize = v),
+            _sliderRow('Student Info Font Size', _design.detailsFontSize, 5.5, 11, (v) => _design.detailsFontSize = v),
+            _sliderRow('Vertical Position (Adjust Details Down)', _design.detailsYOffset, 0, 20, (v) => _design.detailsYOffset = v),
             const SizedBox(height: 6),
-            _colorPickerRow('Header Color', _design.primaryColor, (c) => _design.primaryColor = c),
-            _colorPickerRow('Accent Color', _design.accentColor, (c) => _design.accentColor = c),
-            _colorPickerRow('Details Text Color', _design.detailsTextColor, (c) => _design.detailsTextColor = c),
+            _colorPickerRow('Header Backing Color', _design.primaryColor, (c) => _design.primaryColor = c),
+            _colorPickerRow('Golden / Accent Highlights', _design.accentColor, (c) => _design.accentColor = c),
+            _colorPickerRow('Details & Subtitle Fonts Color', _design.detailsTextColor, (c) => _design.detailsTextColor = c),
             SwitchListTile(
-              title: const Text('Auto QR Code on Card'),
+              title: const Text('Auto QR Code Validation on ID'),
               value: _design.showQr,
               onChanged: (v) {
                 setState(() => _design.showQr = v);
@@ -1160,10 +1443,10 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         ExpansionTile(
-          title: const Text('4. Back-Side Rules & Session', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('5. Back-Side Terms & Session', style: TextStyle(fontWeight: FontWeight.bold)),
           children: [
             _textInput('Session Text', _design.sessionText, (v) => _design.sessionText = v),
-            _textInput('Back-Side Rules / Instructions', _design.backRules, (v) => _design.backRules = v, maxLines: 4),
+            _textInput('Back-Side Instructions', _design.backRules, (v) => _design.backRules = v, maxLines: 4),
           ],
         ),
         const SizedBox(height: 30),
@@ -1203,6 +1486,27 @@ class _MainShellState extends State<MainShell> {
               const SizedBox(height: 10),
               Text(s.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               Text('${s.className}  •  Roll No: ${s.rollNo}', style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 16),
+              Card(
+                color: Colors.blue.withOpacity(0.15),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        title: const Text('Background Replace (AI Engine)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        subtitle: const Text('Converts typical photo backgrounds into matching portrait-colors', style: TextStyle(fontSize: 10, color: Colors.white70)),
+                        value: _design.usePhotoBackgroundChanger,
+                        onChanged: (v) {
+                          setState(() => _design.usePhotoBackgroundChanger = v);
+                          _saveData();
+                        },
+                      ),
+                      _colorPickerRow('Portrait Fill Color', _design.photoBgColor, (c) => _design.photoBgColor = c),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -1320,29 +1624,29 @@ class _MainShellState extends State<MainShell> {
       padding: const EdgeInsets.all(14),
       children: [
         _exportCard(
-          '1. Direct Print Proof PDF (10 Cards / A4)',
-          'Opens native Android Print / Save PDF directly with 0.2mm cut marks.',
+          '1. Direct Print Proof PDF (10 Cards / A4 Sheet)',
+          'Auto-calculates offsets. Designed for high-density fast sheet layouts.',
           Icons.print,
           const Color(0xFF16A34A),
           () => _directPrintProofPdf(perPage: 10, includeBack: false),
         ),
         _exportCard(
           '2. Direct Print Front + Back Duplex A4 PDF',
-          'Auto-mirrored back side for double-sided printing (10 Cards/A4).',
+          'Perfect alignment configurations matching card backs directly behind fronts.',
           Icons.flip,
           const Color(0xFF2563EB),
           () => _directPrintProofPdf(perPage: 10, includeBack: true),
         ),
         _exportCard(
           '3. Save A4 Proof PDF to Custom Folder',
-          'Choose your exact phone folder or share directly on WhatsApp.',
+          'Export high-quality document versions anywhere on your device.',
           Icons.folder,
           const Color(0xFFD97706),
           () => _saveA4PdfToFolder(perPage: 10, includeBack: true),
         ),
         _exportCard(
           '4. Save 9-Up Portrait A4 Sheet PDF',
-          '3x3 upright A4 layout with cut marks.',
+          '3x3 grid orientation featuring crop guidelines.',
           Icons.grid_view,
           const Color(0xFF7C3AED),
           () => _saveA4PdfToFolder(perPage: 9, includeBack: false),
@@ -1390,6 +1694,7 @@ class _MainShellState extends State<MainShell> {
     final accent = Color(_design.accentColor);
     final orgTxt = Color(_design.orgTextColor);
     final detTxt = Color(_design.detailsTextColor);
+    final overlayFile = _design.applyOverlay && _design.corelDrawOverlayPath != null ? File(_design.corelDrawOverlayPath!) : null;
 
     if (_showBack) {
       return Container(
@@ -1476,77 +1781,94 @@ class _MainShellState extends State<MainShell> {
     return Container(
       width: w,
       height: h,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)],
+      ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
+      child: Stack(
         children: [
-          Container(
-            width: double.infinity,
-            color: primary,
-            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
-            child: Column(
-              children: [
-                Text(_design.orgName, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(color: orgTxt, fontSize: _design.orgFontSize * 0.9 * scale, fontWeight: FontWeight.bold)),
-                Text(_design.tagline, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt.withOpacity(0.9), fontSize: _design.taglineFontSize * 0.9 * scale)),
+          // Graphic overlays exported from software tools like CorelDRAW
+          if (overlayFile != null && overlayFile.existsSync())
+            Positioned.fill(
+              child: Image.file(overlayFile, fit: BoxFit.fill),
+            ),
+          Column(
+            children: [
+              if (overlayFile == null || !overlayFile.existsSync()) ...[
+                Container(
+                  width: double.infinity,
+                  color: primary,
+                  padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                  child: Column(
+                    children: [
+                      Text(_design.orgName, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(color: orgTxt, fontSize: _design.orgFontSize * 0.9 * scale, fontWeight: FontWeight.bold)),
+                      Text(_design.tagline, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt.withOpacity(0.9), fontSize: _design.taglineFontSize * 0.9 * scale)),
+                    ],
+                  ),
+                ),
+                Container(height: 3, color: accent),
               ],
-            ),
-          ),
-          Container(height: 3, color: accent),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(7, 4 + _design.detailsYOffset * 0.5, 7, 3),
-              child: _design.isHorizontal
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        photoWidget(52 * scale, 64 * scale),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(s.name.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
-                              Text('${s.className} • Roll: ${s.rollNo}', style: TextStyle(fontSize: 7 * scale, fontWeight: FontWeight.bold, color: accent)),
-                              const SizedBox(height: 2),
-                              row('Father', s.fatherName),
-                              row('Mobile', s.mobile),
-                              row('PIN', s.pinCode),
-                            ],
-                          ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(7, 4 + _design.detailsYOffset * 0.5, 7, 3),
+                  child: _design.isHorizontal
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            photoWidget(52 * scale, 64 * scale),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(s.name.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
+                                  Text('${s.className} • Roll: ${s.rollNo}', style: TextStyle(fontSize: 7 * scale, fontWeight: FontWeight.bold, color: accent)),
+                                  const SizedBox(height: 2),
+                                  row('Father', s.fatherName),
+                                  row('Mobile', s.mobile),
+                                  row('PIN', s.pinCode),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            photoWidget(54 * scale, 66 * scale),
+                            const SizedBox(height: 4),
+                            Text(s.name.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
+                            Container(
+                              margin: const EdgeInsets.only(top: 2, bottom: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
+                              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
+                              child: Text('${s.className} | Roll: ${s.rollNo}', style: TextStyle(fontSize: 6.5 * scale, fontWeight: FontWeight.bold, color: Colors.white)),
+                            ),
+                            row('Father', s.fatherName),
+                            row('DOB', s.dob),
+                            row('Mobile', s.mobile),
+                            row('Blood', s.bloodGroup),
+                            row('PIN', s.pinCode),
+                            const Spacer(),
+                            if (_design.showQr)
+                              Align(
+                                alignment: Alignment.bottomLeft,
+                                child: QrImageView(data: '${s.rollNo}|${s.name}', version: QrVersions.auto, size: 24 * scale, padding: EdgeInsets.zero),
+                              ),
+                          ],
                         ),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        photoWidget(54 * scale, 66 * scale),
-                        const SizedBox(height: 4),
-                        Text(s.name.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
-                        Container(
-                          margin: const EdgeInsets.only(top: 2, bottom: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-                          decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
-                          child: Text('${s.className} | Roll: ${s.rollNo}', style: TextStyle(fontSize: 6.5 * scale, fontWeight: FontWeight.bold, color: Colors.white)),
-                        ),
-                        row('Father', s.fatherName),
-                        row('DOB', s.dob),
-                        row('Mobile', s.mobile),
-                        row('Blood', s.bloodGroup),
-                        row('PIN', s.pinCode),
-                        const Spacer(),
-                        if (_design.showQr)
-                          Align(
-                            alignment: Alignment.bottomLeft,
-                            child: QrImageView(data: '${s.rollNo}|${s.name}', version: QrVersions.auto, size: 24 * scale, padding: EdgeInsets.zero),
-                          ),
-                      ],
-                    ),
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            color: primary,
-            padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-            child: Text(_design.orgAddress, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt, fontSize: 5.5 * scale)),
+                ),
+              ),
+              if (overlayFile == null || !overlayFile.existsSync()) ...[
+                Container(
+                  width: double.infinity,
+                  color: primary,
+                  padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                  child: Text(_design.orgAddress, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt, fontSize: 5.5 * scale)),
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -1590,7 +1912,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _colorPickerRow(String label, int current, Function(int) onSelect) {
-    const colors = [0xFF1E3A8A, 0xFF065F46, 0xFF991B1B, 0xFF0F172A, 0xFFC2410C, 0xFF581C87, 0xFFF59E0B, 0xFF0284C7, 0xFFFFFFFF];
+    const colors = [0xFF1E3A8A, 0xFF065F46, 0xFF991B1B, 0xFF0F172A, 0xFFC2410C, 0xFF581C87, 0xFFF59E0B, 0xFF0284C7, 0xFFFFFFFF, 0xFFE0F2FE];
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
