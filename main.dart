@@ -1,61 +1,1700 @@
-import 'dart:convert'; import 'dart:io'; import 'dart:math' as math; import 'dart:typed_data';
-import 'package:flutter/material.dart'; import 'package:flutter/services.dart'; import 'package:google_fonts/google_fonts.dart'; import 'package:file_picker/file_picker.dart'; import 'package:csv/csv.dart'; import 'package:qr_flutter/qr_flutter.dart'; import 'package:barcode_widget/barcode_widget.dart'; import 'package:pdf/pdf.dart'; import 'package:pdf/widgets.dart' as pw; import 'package:printing/printing.dart'; import 'package:shared_preferences/shared_preferences.dart';
-// ========================================== // 1. MAIN ENTRY POINT & APP THEME // ==========================================
-void main() async { WidgetsFlutterBinding.ensureInitialized(); runApp(const KrishnaIDCardMakerApp()); }
-class KrishnaIDCardMakerApp extends StatelessWidget { const KrishnaIDCardMakerApp({Key? key}) : super(key: key);
-@override Widget build(BuildContext context) { return MaterialApp( title: 'Krishna ID Card Maker PRO', debugShowCheckedModeBanner: false, themeMode: ThemeMode.system, theme: ThemeData( useMaterial3: true, colorScheme: ColorScheme.fromSeed( seedColor: const Color(0xFF1E3A8A), primary: const Color(0xFF1E3A8A), secondary: const Color(0xFF0284C7), surface: const Color(0xFFF8FAFC), brightness: Brightness.light, ), textTheme: GoogleFonts.poppinsTextTheme(), appBarTheme: const AppBarTheme( centerTitle: true, elevation: 0, backgroundColor: Color(0xFF1E3A8A), foregroundColor: Colors.white, ), cardTheme: CardTheme( elevation: 2, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), ), ), darkTheme: ThemeData( useMaterial3: true, colorScheme: ColorScheme.fromSeed( seedColor: const Color(0xFF3B82F6), brightness: Brightness.dark, ), textTheme: GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme), ), home: const MainNavigationShell(), ); } }
-// ========================================== // 2. ENUMS & CONSTANTS // ==========================================
-enum CardOrientation { portrait, landscape } enum PhotoShape { rectangle, rounded, circle } enum BarcodeType { qrCode, code128, ean13 }
-class CardDimensions { // Standard CR80 Size in mm: 85.6mm x 53.98mm static const double widthLandscapeMm = 85.6; static const double heightLandscapeMm = 53.98;
-// In Points (1 mm = 2.83465 pt) static const double ptPerMm = 2.83465; static double get widthPt => widthLandscapeMm * ptPerMm; // ~242.6 pt static double get heightPt => heightLandscapeMm * ptPerMm; // ~153.0 pt }
-// ========================================== // 3. DATA MODELS // ==========================================
-class SchoolProfile { String name; String tagline; String address; String phone; String email; String website; String logoBase64; String principalSignatureBase64;
-SchoolProfile({ this.name = 'KRISHNA PUBLIC ACADEMY', this.tagline = 'Excellence in Education & Character', this.address = '123 Education Hub, Civil Lines, City - 482001', this.phone = '+91 98765 43210', this.email = 'info@krishnaacademy.edu.in', this.website = 'www.krishnaacademy.edu.in', this.logoBase64 = '', this.principalSignatureBase64 = '', });
-Map<String, dynamic> toJson() => { 'name': name, 'tagline': tagline, 'address': address, 'phone': phone, 'email': email, 'website': website, 'logoBase64': logoBase64, 'principalSignatureBase64': principalSignatureBase64, };
-factory SchoolProfile.fromJson(Map<String, dynamic> json) => SchoolProfile( name: json['name'] ?? '', tagline: json['tagline'] ?? '', address: json['address'] ?? '', phone: json['phone'] ?? '', email: json['email'] ?? '', website: json['website'] ?? '', logoBase64: json['logoBase64'] ?? '', principalSignatureBase64: json['principalSignatureBase64'] ?? '', ); }
-class Student { String id; String rollNo; String name; String fatherName; String motherName; String className; String section; String dob; String bloodGroup; String phone; String address; String photoBase64; String emergencyContact;
-Student({ required this.id, required this.rollNo, required this.name, required this.fatherName, this.motherName = '', required this.className, this.section = 'A', required this.dob, this.bloodGroup = 'O+', required this.phone, required this.address, this.photoBase64 = '', this.emergencyContact = '', });
-Map<String, dynamic> toJson() => { 'id': id, 'rollNo': rollNo, 'name': name, 'fatherName': fatherName, 'motherName': motherName, 'className': className, 'section': section, 'dob': dob, 'bloodGroup': bloodGroup, 'phone': phone, 'address': address, 'photoBase64': photoBase64, 'emergencyContact': emergencyContact, };
-factory Student.fromJson(Map<String, dynamic> json) => Student( id: json['id'] ?? '', rollNo: json['rollNo'] ?? '', name: json['name'] ?? '', fatherName: json['fatherName'] ?? '', motherName: json['motherName'] ?? '', className: json['className'] ?? '', section: json['section'] ?? 'A', dob: json['dob'] ?? '', bloodGroup: json['bloodGroup'] ?? 'O+', phone: json['phone'] ?? '', address: json['address'] ?? '', photoBase64: json['photoBase64'] ?? '', emergencyContact: json['emergencyContact'] ?? '', ); }
-class CardTemplateDesign { String id; String templateName; CardOrientation orientation; int primaryColorValue; int secondaryColorValue; int headerTextColorValue; int bodyTextColorValue; int cardBackgroundColorValue; PhotoShape photoShape; bool showQrCode; bool showBarcode; bool showSignature; bool showWatermark; String fontFamily; double headerHeightRatio;
-CardTemplateDesign({ required this.id, required this.templateName, this.orientation = CardOrientation.portrait, this.primaryColorValue = 0xFF1E3A8A, this.secondaryColorValue = 0xFFD97706, this.headerTextColorValue = 0xFFFFFFFF, this.bodyTextColorValue = 0xFF1F2937, this.cardBackgroundColorValue = 0xFFFFFFFF, this.photoShape = PhotoShape.rounded, this.showQrCode = true, this.showBarcode = false, this.showSignature = true, this.showWatermark = true, this.fontFamily = 'Poppins', this.headerHeightRatio = 0.28, });
-Color get primaryColor => Color(primaryColorValue); Color get secondaryColor => Color(secondaryColorValue); Color get headerTextColor => Color(headerTextColorValue); Color get bodyTextColor => Color(bodyTextColorValue); Color get cardBackgroundColor => Color(cardBackgroundColorValue);
-Map<String, dynamic> toJson() => { 'id': id, 'templateName': templateName, 'orientation': orientation.index, 'primaryColorValue': primaryColorValue, 'secondaryColorValue': secondaryColorValue, 'headerTextColorValue': headerTextColorValue, 'bodyTextColorValue': bodyTextColorValue, 'cardBackgroundColorValue': cardBackgroundColorValue, 'photoShape': photoShape.index, 'showQrCode': showQrCode, 'showBarcode': showBarcode, 'showSignature': showSignature, 'showWatermark': showWatermark, 'fontFamily': fontFamily, 'headerHeightRatio': headerHeightRatio, };
-factory CardTemplateDesign.fromJson(Map<String, dynamic> json) => CardTemplateDesign( id: json['id'] ?? 'default', templateName: json['templateName'] ?? 'Classic Corporate', orientation: CardOrientation.values[json['orientation'] ?? 0], primaryColorValue: json['primaryColorValue'] ?? 0xFF1E3A8A, secondaryColorValue: json['secondaryColorValue'] ?? 0xFFD97706, headerTextColorValue: json['headerTextColorValue'] ?? 0xFFFFFFFF, bodyTextColorValue: json['bodyTextColorValue'] ?? 0xFF1F2937, cardBackgroundColorValue: json['cardBackgroundColorValue'] ?? 0xFFFFFFFF, photoShape: PhotoShape.values[json['photoShape'] ?? 1], showQrCode: json['showQrCode'] ?? true, showBarcode: json['showBarcode'] ?? false, showSignature: json['showSignature'] ?? true, showWatermark: json['showWatermark'] ?? true, fontFamily: json['fontFamily'] ?? 'Poppins', headerHeightRatio: (json['headerHeightRatio'] ?? 0.28).toDouble(), ); }
-// ========================================== // 4. STORAGE SERVICE (SharedPreferences) // ==========================================
-class StorageService { static const String _keySchool = 'krishna_school_profile'; static const String _keyStudents = 'krishna_students_list'; static const String _keyDesign = 'krishna_card_design';
-static Future<SchoolProfile> loadSchoolProfile() async { final prefs = await SharedPreferences.getInstance(); final data = prefs.getString(_keySchool); if (data != null) { return SchoolProfile.fromJson(jsonDecode(data)); } return SchoolProfile(); }
-static Future<void> saveSchoolProfile(SchoolProfile profile) async { final prefs = await SharedPreferences.getInstance(); await prefs.setString(_keySchool, jsonEncode(profile.toJson())); }
-static Future<List<Student>> loadStudents() async { final prefs = await SharedPreferences.getInstance(); final data = prefs.getString(_keyStudents); if (data != null) { final List parsed = jsonDecode(data); return parsed.map((e) => Student.fromJson(e)).toList(); } return _getDummyStudents(); }
-static Future<void> saveStudents(List<Student> list) async { final prefs = await SharedPreferences.getInstance(); final data = jsonEncode(list.map((e) => e.toJson()).toList()); await prefs.setString(_keyStudents, data); }
-static Future<CardTemplateDesign> loadCardDesign() async { final prefs = await SharedPreferences.getInstance(); final data = prefs.getString(_keyDesign); if (data != null) { return CardTemplateDesign.fromJson(jsonDecode(data)); } return CardTemplateDesign(id: 'default_preset', templateName: 'Royal Blue Modern'); }
-static Future<void> saveCardDesign(CardTemplateDesign design) async { final prefs = await SharedPreferences.getInstance(); await prefs.setString(_keyDesign, jsonEncode(design.toJson())); }
-static List<Student> _getDummyStudents() { return [ Student( id: 'STU001', rollNo: '101', name: 'Aarav Sharma', fatherName: 'Rajesh Sharma', className: 'X', section: 'A', dob: '12-05-2009', bloodGroup: 'B+', phone: '9876543210', address: 'House 42, Green Park Extension, New Delhi', ), Student( id: 'STU002', rollNo: '102', name: 'Ananya Verma', fatherName: 'Sanjeev Verma', className: 'X', section: 'B', dob: '23-11-2009', bloodGroup: 'A+', phone: '9812345678', address: 'Flat 301, Sunshine Heights, Mumbai', ), Student( id: 'STU003', rollNo: '103', name: 'Rohan Patel', fatherName: 'Mahesh Patel', className: 'IX', section: 'C', dob: '05-08-2010', bloodGroup: 'O+', phone: '9711223344', address: 'B-12, Sector 15, Vasundhara, Ghaziabad', ), ]; } }
-// ========================================== // 5. MAIN NAVIGATION SHELL // ==========================================
-class MainNavigationShell extends StatefulWidget { const MainNavigationShell({Key? key}) : super(key: key);
-@override State<MainNavigationShell> createState() => _MainNavigationShellState(); }
-class _MainNavigationShellState extends State<MainNavigationShell> { int _currentIndex = 0; SchoolProfile _schoolProfile = SchoolProfile(); List<Student> _students = []; CardTemplateDesign _cardDesign = CardTemplateDesign(id: 'default', templateName: 'Royal Blue'); bool _isLoading = true;
-@override void initState() { super.initState(); _loadInitialData(); }
-Future<void> _loadInitialData() async { final profile = await StorageService.loadSchoolProfile(); final studentsList = await StorageService.loadStudents(); final design = await StorageService.loadCardDesign(); setState(() { _schoolProfile = profile; _students = studentsList; _cardDesign = design; _isLoading = false; }); }
-void _updateSchoolProfile(SchoolProfile newProfile) { setState(() => _schoolProfile = newProfile); StorageService.saveSchoolProfile(newProfile); }
-void _updateStudentsList(List<Student> newList) { setState(() => _students = newList); StorageService.saveStudents(newList); }
-void _updateCardDesign(CardTemplateDesign newDesign) { setState(() => _cardDesign = newDesign); StorageService.saveCardDesign(newDesign); }
-@override Widget build(BuildContext context) { if (_isLoading) { return const Scaffold( body: Center(child: CircularProgressIndicator()), ); }
-final pages = [ DashboardScreen( schoolProfile: _schoolProfile, studentsCount: _students.length, cardDesign: _cardDesign, onNavigate: (index) => setState(() => _currentIndex = index), ), StudentManagementScreen( students: _students, onUpdateStudents: _updateStudentsList, ), CardStudioDesignerScreen( cardDesign: _cardDesign, schoolProfile: _schoolProfile, sampleStudent: _students.isNotEmpty ? _students.first : StorageService._getDummyStudents().first, onSaveDesign: _updateCardDesign, ), BatchExportPdfScreen( students: _students, schoolProfile: _schoolProfile, cardDesign: _cardDesign, ), SettingsAndProfileScreen( schoolProfile: _schoolProfile, onSaveProfile: _updateSchoolProfile, ), ];
-return Scaffold( body: pages[_currentIndex], bottomNavigationBar: NavigationBar( selectedIndex: _currentIndex, onDestinationSelected: (index) => setState(() => _currentIndex = index), destinations: const [ NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Home'), NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Students'), NavigationDestination(icon: Icon(Icons.style_outlined), selectedIcon: Icon(Icons.style), label: 'Studio'), NavigationDestination(icon: Icon(Icons.print_outlined), selectedIcon: Icon(Icons.print), label: 'Batch Print'), NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'), ], ), ); } }
-// ========================================== // 6. DASHBOARD SCREEN // ==========================================
-class DashboardScreen extends StatelessWidget { final SchoolProfile schoolProfile; final int studentsCount; final CardTemplateDesign cardDesign; final Function(int) onNavigate;
-const DashboardScreen({ Key? key, required this.schoolProfile, required this.studentsCount, required this.cardDesign, required this.onNavigate, }) : super(key: key);
-@override Widget build(BuildContext context) { return Scaffold( appBar: AppBar( title: const Text('Krishna ID Card Maker PRO'), actions: [ IconButton( icon: const Icon(Icons.info_outline), onPressed: () => _showAboutDialog(context), ) ], ), body: SingleChildScrollView( padding: const EdgeInsets.all(16.0), child: Column( crossAxisAlignment: CrossAxisAlignment.start, children: [ // Welcome Header Card Container( width: double.infinity, padding: const EdgeInsets.all(20), decoration: BoxDecoration( gradient: const LinearGradient( colors: [Color(0xFF1E3A8A), Color(0xFF0284C7)], begin: Alignment.topLeft, end: Alignment.bottomRight, ), borderRadius: BorderRadius.circular(16), boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))], ), child: Column( crossAxisAlignment: CrossAxisAlignment.start, children: [ Text( schoolProfile.name, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold), ), const SizedBox(height: 4), Text( schoolProfile.tagline, style: const TextStyle(color: Colors.white70, fontSize: 13), ), const Divider(color: Colors.white24, height: 24), Row( mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [ _buildHeaderStat('Total Records', '$studentsCount Students'), _buildHeaderStat('Design Theme', cardDesign.templateName), _buildHeaderStat('Orientation', cardDesign.orientation.name.toUpperCase()), ], ) ], ), ), const SizedBox(height: 24), Text('Quick Action Center', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)), const SizedBox(height: 12), GridView.count( crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.4, children: [ _buildActionCard( context, title: 'Student Directory', subtitle: 'Add, Edit or CSV Import', icon: Icons.group_add, color: Colors.deepOrange, onTap: () => onNavigate(1), ), _buildActionCard( context, title: 'Card Designer Studio', subtitle: 'Custom Colors & Layout', icon: Icons.palette, color: Colors.indigo, onTap: () => onNavigate(2), ), _buildActionCard( context, title: 'Batch A4 Printing', subtitle: 'Generate Ready-to-Print PDF', icon: Icons.picture_as_pdf, color: Colors.teal, onTap: () => onNavigate(3), ), _buildActionCard( context, title: 'School Profile', subtitle: 'Logo & Address Config', icon: Icons.school, color: Colors.purple, onTap: () => onNavigate(4), ), ], ), const SizedBox(height: 24), Text('Supported Features Overview', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)), const SizedBox(height: 12), _buildFeatureListTile(Icons.verified, 'CR80 Standard Dimensions', '85.6mm x 53.98mm High Definition Print Resolution.'), _buildFeatureListTile(Icons.qr_code_2, 'Smart QR & Barcode Generation', 'Auto-embed Student Roll No & Contact inside QR Code.'), _buildFeatureListTile(Icons.grid_on, 'Auto A4 Layout (8 Cards / Page)', 'Print multi-card PDF sheets with automatic cut markers.'), _buildFeatureListTile(Icons.file_upload, 'Bulk CSV Data Import', 'Import 100+ student profiles instantly using Excel CSV.'), ], ), ), ); }
-Widget _buildHeaderStat(String title, String value) { return Column( crossAxisAlignment: CrossAxisAlignment.start, children: [ Text(title, style: const TextStyle(color: Colors.white60, fontSize: 11)), const SizedBox(height: 2), Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)), ], ); }
-Widget _buildActionCard( BuildContext context, { required String title, required String subtitle, required IconData icon, required Color color, required VoidCallback onTap, }) { return Card( elevation: 2, child: InkWell( onTap: onTap, borderRadius: BorderRadius.circular(12), child: Padding( padding: const EdgeInsets.all(12.0), child: Column( crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [ CircleAvatar( backgroundColor: color.withOpacity(0.15), child: Icon(icon, color: color), ), const SizedBox(height: 8), Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis), ], ), ), ), ); }
-Widget _buildFeatureListTile(IconData icon, String title, String subtitle) { return Card( margin: const EdgeInsets.only(bottom: 8), child: ListTile( leading: Icon(icon, color: const Color(0xFF1E3A8A)), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)), subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)), ), ); }
-void _showAboutDialog(BuildContext context) { showAboutDialog( context: context, applicationName: 'Krishna ID Card Maker PRO', applicationVersion: 'v2.4.0', applicationIcon: const Icon(Icons.badge, size: 48, color: Color(0xFF1E3A8A)), children: const [ Text('Professional School & Corporate ID Card Generator App built with Flutter.'), SizedBox(height: 8), Text('Features high-res PDF export, CR80 printing standards, CSV batch processing, and live preview engine.'), ], ); } }
-// ========================================== // 7. STUDENT MANAGEMENT SCREEN & CSV IMPORT // ==========================================
-class StudentManagementScreen extends StatefulWidget { final List<Student> students; final Function(List<Student>) onUpdateStudents;
-const StudentManagementScreen({ Key? key, required this.students, required this.onUpdateStudents, }) : super(key: key);
-@override State<StudentManagementScreen> createState() => _StudentManagementScreenState(); }
-class _StudentManagementScreenState extends State<StudentManagementScreen> { late List<Student> _localStudents; String _searchQuery = '';
-@override void initState() { super.initState(); _localStudents = List.from(widget.students); }
-void _filterStudents(String query) { setState(() { _searchQuery = query.toLowerCase(); }); }
-List<Student> get _filteredList { if (_searchQuery.isEmpty) return _localStudents; return _localStudents.where((s) { return s.name.toLowerCase().contains(_searchQuery) || s.rollNo.toLowerCase().contains(_searchQuery) || s.className.toLowerCase().contains(_searchQuery) || s.id.toLowerCase().conta
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:archive/archive.dart';
+import 'package:excel/excel.dart' as xl;
+import 'package:qr_flutter/qr_flutter.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const KrishnaIdMakerApp());
+}
+
+class KrishnaIdMakerApp extends StatelessWidget {
+  const KrishnaIdMakerApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Krishna ID Card Maker',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorSchemeSeed: const Color(0xFF2563EB),
+        scaffoldBackgroundColor: const Color(0xFF0B1120),
+      ),
+      home: const MainShell(),
+    );
+  }
+}
+
+// ======================= DATA MODELS =======================
+
+class CardTemplate {
+  final int id;
+  final String name;
+  final Color primary;
+  final Color accent;
+  final String style;
+
+  const CardTemplate(this.id, this.name, this.primary, this.accent, this.style);
+}
+
+const List<CardTemplate> kTemplates = [
+  CardTemplate(0, 'Classic Navy Gold', Color(0xFF1E3A8A), Color(0xFFF59E0B), 'classic'),
+  CardTemplate(1, 'Emerald Wave', Color(0xFF065F46), Color(0xFF34D399), 'wave'),
+  CardTemplate(2, 'Royal Crimson', Color(0xFF991B1B), Color(0xFFFBBF24), 'diagonal'),
+  CardTemplate(3, 'Corporate Slate', Color(0xFF0F172A), Color(0xFF38BDF8), 'sidebar'),
+  CardTemplate(4, 'Saffron Heritage', Color(0xFFC2410C), Color(0xFF1E293B), 'classic'),
+  CardTemplate(5, 'Indigo Modern', Color(0xFF3730A3), Color(0xFFA78BFA), 'modern'),
+  CardTemplate(6, 'Teal Executive', Color(0xFF115E59), Color(0xFF2DD4BF), 'framed'),
+  CardTemplate(7, 'Purple Crown', Color(0xFF581C87), Color(0xFFE879F9), 'badge'),
+  CardTemplate(8, 'Ocean Breeze', Color(0xFF0369A1), Color(0xFF7DD3FC), 'wave'),
+  CardTemplate(9, 'Forest Scholar', Color(0xFF14532D), Color(0xFF86EFAC), 'stripe'),
+  CardTemplate(10, 'Maroon Classic', Color(0xFF7F1D1D), Color(0xFFFCA5A5), 'framed'),
+  CardTemplate(11, 'Midnight Cyan', Color(0xFF164E63), Color(0xFF22D3EE), 'diagonal'),
+  CardTemplate(12, 'Golden Elite', Color(0xFF1C1917), Color(0xFFD97706), 'modern'),
+  CardTemplate(13, 'Cobalt Tech', Color(0xFF1D4ED8), Color(0xFF93C5FD), 'sidebar'),
+  CardTemplate(14, 'Rose Academy', Color(0xFF9D174D), Color(0xFFF9A8D4), 'badge'),
+  CardTemplate(15, 'Amber Prime', Color(0xFFB45309), Color(0xFFFDE68A), 'split'),
+  CardTemplate(16, 'Steel Minimal', Color(0xFF334155), Color(0xFF94A3B8), 'minimal'),
+  CardTemplate(17, 'Violet Spark', Color(0xFF4C1D95), Color(0xFFC4B5FD), 'wave'),
+  CardTemplate(18, 'Ruby Corporate', Color(0xFFBE123C), Color(0xFFFDA4AF), 'stripe'),
+  CardTemplate(19, 'Jade Institute', Color(0xFF047857), Color(0xFFA7F3D0), 'split'),
+  CardTemplate(20, 'Sapphire Pro', Color(0xFF1E40AF), Color(0xFF60A5FA), 'diagonal'),
+  CardTemplate(21, 'Bronze Crest', Color(0xFF78350F), Color(0xFFFCD34D), 'framed'),
+  CardTemplate(22, 'Charcoal Red', Color(0xFF18181B), Color(0xFFEF4444), 'sidebar'),
+  CardTemplate(23, 'Skyline Blue', Color(0xFF0284C7), Color(0xFFBAE6FD), 'modern'),
+  CardTemplate(24, 'Regal Orchid', Color(0xFF701A75), Color(0xFFF0ABFC), 'classic'),
+];
+
+class Student {
+  String id;
+  String rollNo;
+  String name;
+  String className;
+  String fatherName;
+  String dob;
+  String mobile;
+  String bloodGroup;
+  String address;
+  String pinCode;
+  String? photoPath;
+
+  Student({
+    required this.id,
+    required this.rollNo,
+    required this.name,
+    required this.className,
+    required this.fatherName,
+    required this.dob,
+    required this.mobile,
+    required this.bloodGroup,
+    required this.address,
+    required this.pinCode,
+    this.photoPath,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'rollNo': rollNo,
+        'name': name,
+        'className': className,
+        'fatherName': fatherName,
+        'dob': dob,
+        'mobile': mobile,
+        'bloodGroup': bloodGroup,
+        'address': address,
+        'pinCode': pinCode,
+        'photoPath': photoPath,
+      };
+
+  factory Student.fromJson(Map<String, dynamic> m) => Student(
+        id: m['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
+        rollNo: m['rollNo'] ?? '',
+        name: m['name'] ?? '',
+        className: m['className'] ?? '',
+        fatherName: m['fatherName'] ?? '',
+        dob: m['dob'] ?? '',
+        mobile: m['mobile'] ?? '',
+        bloodGroup: m['bloodGroup'] ?? '',
+        address: m['address'] ?? '',
+        pinCode: m['pinCode'] ?? '',
+        photoPath: m['photoPath'],
+      );
+}
+
+class CardDesign {
+  String category;
+  String orgName;
+  String tagline;
+  String orgAddress;
+  String emergencyPhone;
+  String sessionText;
+  String backRules;
+  int templateIndex;
+  bool isHorizontal;
+  int primaryColor;
+  int accentColor;
+  int orgTextColor;
+  int detailsTextColor;
+  double orgFontSize;
+  double taglineFontSize;
+  double detailsFontSize;
+  double detailsYOffset;
+  bool showQr;
+  String photoShape;
+  String? logoPath;
+  String? signPath;
+
+  CardDesign({
+    this.category = 'School',
+    this.orgName = 'ST. XAVIER PUBLIC SCHOOL',
+    this.tagline = 'Affiliated to CBSE, New Delhi | Excellence in Education',
+    this.orgAddress = 'Station Road, Civil Lines, Jabalpur (M.P.) - 482001',
+    this.emergencyPhone = '+91 87701 79858',
+    this.sessionText = 'Session: 2026-2027',
+    this.backRules =
+        '1. This ID card must be worn daily on campus.\n2. Non-transferable & property of the institution.\n3. If found, please return to the school office.',
+    this.templateIndex = 0,
+    this.isHorizontal = false,
+    this.primaryColor = 0xFF1E3A8A,
+    this.accentColor = 0xFFF59E0B,
+    this.orgTextColor = 0xFFFFFFFF,
+    this.detailsTextColor = 0xFF0F172A,
+    this.orgFontSize = 11.0,
+    this.taglineFontSize = 6.5,
+    this.detailsFontSize = 7.5,
+    this.detailsYOffset = 4.0,
+    this.showQr = true,
+    this.photoShape = 'rounded',
+    this.logoPath,
+    this.signPath,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'category': category,
+        'orgName': orgName,
+        'tagline': tagline,
+        'orgAddress': orgAddress,
+        'emergencyPhone': emergencyPhone,
+        'sessionText': sessionText,
+        'backRules': backRules,
+        'templateIndex': templateIndex,
+        'isHorizontal': isHorizontal,
+        'primaryColor': primaryColor,
+        'accentColor': accentColor,
+        'orgTextColor': orgTextColor,
+        'detailsTextColor': detailsTextColor,
+        'orgFontSize': orgFontSize,
+        'taglineFontSize': taglineFontSize,
+        'detailsFontSize': detailsFontSize,
+        'detailsYOffset': detailsYOffset,
+        'showQr': showQr,
+        'photoShape': photoShape,
+        'logoPath': logoPath,
+        'signPath': signPath,
+      };
+
+  factory CardDesign.fromJson(Map<String, dynamic> m) => CardDesign(
+        category: m['category'] ?? 'School',
+        orgName: m['orgName'] ?? 'ST. XAVIER PUBLIC SCHOOL',
+        tagline: m['tagline'] ?? 'Affiliated to CBSE, New Delhi',
+        orgAddress: m['orgAddress'] ?? 'Jabalpur (M.P.) - 482001',
+        emergencyPhone: m['emergencyPhone'] ?? '+91 87701 79858',
+        sessionText: m['sessionText'] ?? 'Session: 2026-2027',
+        backRules: m['backRules'] ?? '1. Wear card daily.\n2. Return if found.',
+        templateIndex: m['templateIndex'] ?? 0,
+        isHorizontal: m['isHorizontal'] ?? false,
+        primaryColor: m['primaryColor'] ?? 0xFF1E3A8A,
+        accentColor: m['accentColor'] ?? 0xFFF59E0B,
+        orgTextColor: m['orgTextColor'] ?? 0xFFFFFFFF,
+        detailsTextColor: m['detailsTextColor'] ?? 0xFF0F172A,
+        orgFontSize: (m['orgFontSize'] ?? 11.0).toDouble(),
+        taglineFontSize: (m['taglineFontSize'] ?? 6.5).toDouble(),
+        detailsFontSize: (m['detailsFontSize'] ?? 7.5).toDouble(),
+        detailsYOffset: (m['detailsYOffset'] ?? 4.0).toDouble(),
+        showQr: m['showQr'] ?? true,
+        photoShape: m['photoShape'] ?? 'rounded',
+        logoPath: m['logoPath'],
+        signPath: m['signPath'],
+      );
+}
+
+// ======================= PDF & HD RENDER ENGINE =======================
+
+class PdfEngine {
+  static pw.MemoryImage? _loadImg(String? path) {
+    if (path == null || path.isEmpty) return null;
+    try {
+      final f = File(path);
+      if (f.existsSync()) {
+        return pw.MemoryImage(f.readAsBytesSync());
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static pw.Widget buildPdfCard(Student s, CardDesign d, {bool isBack = false}) {
+    final primary = PdfColor.fromInt(d.primaryColor);
+    final accent = PdfColor.fromInt(d.accentColor);
+    final orgTxt = PdfColor.fromInt(d.orgTextColor);
+    final detTxt = PdfColor.fromInt(d.detailsTextColor);
+    final w = (d.isHorizontal ? 86.0 : 54.0) * PdfPageFormat.mm;
+    final h = (d.isHorizontal ? 54.0 : 86.0) * PdfPageFormat.mm;
+
+    if (isBack) {
+      return pw.Container(
+        width: w,
+        height: h,
+        decoration: pw.BoxDecoration(
+          color: PdfColors.white,
+          border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
+        ),
+        child: pw.Column(
+          children: [
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              color: primary,
+              child: pw.Text(
+                'RULES & INSTRUCTIONS',
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(color: orgTxt, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Container(height: 2.5, color: accent),
+            pw.Expanded(
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.all(8),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(d.backRules, style: pw.TextStyle(fontSize: 6.8, color: detTxt, lineSpacing: 2.5)),
+                    pw.SizedBox(height: 8),
+                    pw.Container(
+                      width: double.infinity,
+                      padding: const pw.EdgeInsets.all(5),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.red50,
+                        border: pw.Border.all(color: PdfColors.red300, width: 0.6),
+                        borderRadius: pw.BorderRadius.circular(3),
+                      ),
+                      child: pw.Text(
+                        'Emergency Contact: ${d.emergencyPhone}',
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold, color: PdfColors.red900),
+                      ),
+                    ),
+                    pw.Spacer(),
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text(d.sessionText, style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: detTxt)),
+                        pw.Text('Principal / Authority', style: pw.TextStyle(fontSize: 6.5, color: PdfColors.grey700)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+              color: primary,
+              child: pw.Text(
+                d.orgAddress,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(color: orgTxt, fontSize: 5.8),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final logoImg = _loadImg(d.logoPath);
+    final photoImg = _loadImg(s.photoPath);
+    final signImg = _loadImg(d.signPath);
+    final tpl = kTemplates[d.templateIndex % kTemplates.length];
+
+    pw.Widget photoBox(double pwW, double pwH) {
+      final radius = d.photoShape == 'circle'
+          ? pwW / 2
+          : (d.photoShape == 'rounded' ? 5.0 : 0.0);
+      return pw.Container(
+        width: pwW,
+        height: pwH,
+        decoration: pw.BoxDecoration(
+          color: PdfColors.grey200,
+          border: pw.Border.all(color: accent, width: 1.5),
+          borderRadius: pw.BorderRadius.circular(radius),
+        ),
+        child: photoImg != null
+            ? pw.ClipRRect(
+                horizontalRadius: radius,
+                verticalRadius: radius,
+                child: pw.Image(photoImg, fit: pw.BoxFit.cover),
+              )
+            : pw.Center(
+                child: pw.Text('PHOTO', style: pw.TextStyle(fontSize: 6, color: PdfColors.grey600)),
+              ),
+      );
+    }
+
+    pw.Widget infoRow(String label, String val) {
+      if (val.trim().isEmpty) return pw.SizedBox();
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 1.5),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(
+              width: d.isHorizontal ? 42 : 38,
+              child: pw.Text(
+                label,
+                style: pw.TextStyle(fontSize: d.detailsFontSize - 0.7, fontWeight: pw.FontWeight.bold, color: primary),
+              ),
+            ),
+            pw.Text(': ', style: pw.TextStyle(fontSize: d.detailsFontSize - 0.7, color: detTxt)),
+            pw.Expanded(
+              child: pw.Text(
+                val,
+                maxLines: 2,
+                style: pw.TextStyle(fontSize: d.detailsFontSize - 0.7, color: detTxt),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return pw.Container(
+      width: w,
+      height: h,
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        border: pw.Border.all(color: tpl.style == 'framed' ? primary : PdfColors.grey300, width: tpl.style == 'framed' ? 2.0 : 0.4),
+      ),
+      child: pw.Column(
+        children: [
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+            color: primary,
+            child: pw.Row(
+              children: [
+                if (logoImg != null)
+                  pw.Container(
+                    width: 22,
+                    height: 22,
+                    margin: const pw.EdgeInsets.only(right: 5),
+                    child: pw.Image(logoImg, fit: pw.BoxFit.contain),
+                  ),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: logoImg != null ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text(
+                        d.orgName,
+                        textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
+                        maxLines: 2,
+                        style: pw.TextStyle(color: orgTxt, fontSize: d.orgFontSize, fontWeight: pw.FontWeight.bold),
+                      ),
+                      if (d.tagline.isNotEmpty)
+                        pw.Text(
+                          d.tagline,
+                          textAlign: logoImg != null ? pw.TextAlign.left : pw.TextAlign.center,
+                          maxLines: 1,
+                          style: pw.TextStyle(color: orgTxt, fontSize: d.taglineFontSize),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.Container(height: 3, color: accent),
+          pw.Expanded(
+            child: pw.Padding(
+              padding: pw.EdgeInsets.fromLTRB(7, 4 + d.detailsYOffset * 0.5, 7, 3),
+              child: d.isHorizontal
+                  ? pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Column(
+                          children: [
+                            photoBox(48, 60),
+                            pw.SizedBox(height: 3),
+                            pw.Text('ID: ${s.rollNo}', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: primary)),
+                          ],
+                        ),
+                        pw.SizedBox(width: 8),
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(s.name.toUpperCase(), style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary)),
+                              pw.Container(
+                                margin: const pw.EdgeInsets.only(top: 1, bottom: 3),
+                                padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(2)),
+                                child: pw.Text(s.className, style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                              ),
+                              infoRow('Father', s.fatherName),
+                              infoRow('DOB', s.dob),
+                              infoRow('Mobile', s.mobile),
+                              infoRow('Blood', s.bloodGroup),
+                              infoRow('Address', s.address),
+                              infoRow('PIN Code', s.pinCode),
+                            ],
+                          ),
+                        ),
+                        if (d.showQr)
+                          pw.BarcodeWidget(
+                            barcode: pw.Barcode.qrCode(),
+                            data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
+                            width: 28,
+                            height: 28,
+                          ),
+                      ],
+                    )
+                  : pw.Column(
+                      children: [
+                        photoBox(52, 64),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          s.name.toUpperCase(),
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(fontSize: d.detailsFontSize + 1.5, fontWeight: pw.FontWeight.bold, color: primary),
+                        ),
+                        pw.Container(
+                          margin: const pw.EdgeInsets.only(top: 2, bottom: 4),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
+                          decoration: pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(8)),
+                          child: pw.Text(
+                            '${s.className}  |  Roll: ${s.rollNo}',
+                            style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                          ),
+                        ),
+                        infoRow('Father', s.fatherName),
+                        infoRow('DOB', s.dob),
+                        infoRow('Mobile', s.mobile),
+                        infoRow('Blood Grp', s.bloodGroup),
+                        infoRow('Address', s.address),
+                        infoRow('PIN Code', s.pinCode),
+                        pw.Spacer(),
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: pw.CrossAxisAlignment.end,
+                          children: [
+                            if (d.showQr)
+                              pw.BarcodeWidget(
+                                barcode: pw.Barcode.qrCode(),
+                                data: '${d.orgName}|${s.rollNo}|${s.name}|${s.mobile}',
+                                width: 24,
+                                height: 24,
+                              )
+                            else
+                              pw.SizedBox(width: 24),
+                            pw.Column(
+                              children: [
+                                if (signImg != null) pw.Image(signImg, width: 32, height: 12),
+                                pw.Text('Principal Sign', style: pw.TextStyle(fontSize: 5.5, color: PdfColors.grey700)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+            color: primary,
+            child: pw.Text(
+              '${d.orgAddress}  •  Ph: ${d.emergencyPhone}',
+              textAlign: pw.TextAlign.center,
+              maxLines: 1,
+              style: pw.TextStyle(color: orgTxt, fontSize: 5.2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<Uint8List> generateSinglePdf(Student s, CardDesign d, {bool isBack = false}) async {
+    final pdf = pw.Document();
+    final format = d.isHorizontal
+        ? const PdfPageFormat(86 * PdfPageFormat.mm, 54 * PdfPageFormat.mm)
+        : const PdfPageFormat(54 * PdfPageFormat.mm, 86 * PdfPageFormat.mm);
+    pdf.addPage(
+      pw.Page(
+        pageFormat: format,
+        margin: pw.EdgeInsets.zero,
+        build: (_) => buildPdfCard(s, d, isBack: isBack),
+      ),
+    );
+    return pdf.save();
+  }
+
+  static Future<Uint8List> generateA4ProofPdf(
+    List<Student> students,
+    CardDesign d, {
+    int perPage = 10,
+    bool includeBack = false,
+  }) async {
+    final pdf = pw.Document();
+    final is10Up = perPage == 10;
+    final cols = is10Up ? 2 : 3;
+    final rows = is10Up ? 5 : 3;
+    final pageCount = (students.length / perPage).ceil().clamp(1, 999);
+
+    for (int p = 0; p < pageCount; p++) {
+      final chunk = students.skip(p * perPage).take(perPage).toList();
+
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(8 * PdfPageFormat.mm),
+          build: (_) => _buildGridSheet(chunk, d, cols, rows, isBack: false, rotateFor10Up: is10Up && !d.isHorizontal),
+        ),
+      );
+
+      if (includeBack) {
+        pdf.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat.a4,
+            margin: const pw.EdgeInsets.all(8 * PdfPageFormat.mm),
+            build: (_) => _buildGridSheet(chunk, d, cols, rows, isBack: true, rotateFor10Up: is10Up && !d.isHorizontal),
+          ),
+        );
+      }
+    }
+    return pdf.save();
+  }
+
+  static pw.Widget _buildGridSheet(
+    List<Student> chunk,
+    CardDesign d,
+    int cols,
+    int rows, {
+    required bool isBack,
+    required bool rotateFor10Up,
+  }) {
+    return pw.Column(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+      children: List.generate(rows, (r) {
+        return pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+          children: List.generate(cols, (c) {
+            final idx = r * cols + (isBack ? (cols - 1 - c) : c);
+            if (idx >= chunk.length) {
+              return pw.SizedBox(width: 54 * PdfPageFormat.mm, height: 54 * PdfPageFormat.mm);
+            }
+            pw.Widget card = buildPdfCard(chunk[idx], d, isBack: isBack);
+            if (rotateFor10Up) {
+              card = pw.Transform.rotateBox(angle: 1.5707963, child: card);
+            }
+            return pw.Container(
+              padding: const pw.EdgeInsets.all(1.5),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey400, width: 0.3, style: pw.BorderStyle.dashed),
+              ),
+              child: card,
+            );
+          }),
+        );
+      }),
+    );
+  }
+}
+
+// ======================= MAIN SHELL =======================
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _tab = 0;
+  bool _showBack = false;
+  int _selectedIdx = 0;
+  bool _autoAdvanceShoot = true;
+  bool _missingPhotoOnly = false;
+  bool _busy = false;
+  String _busyText = '';
+
+  CardDesign _design = CardDesign();
+  List<Student> _students = [
+    Student(
+      id: '1',
+      rollNo: '101',
+      name: 'Aarav Sharma',
+      className: 'Class 10-A',
+      fatherName: 'Rajesh Sharma',
+      dob: '14/08/2011',
+      mobile: '9826123456',
+      bloodGroup: 'B+',
+      address: 'Civil Lines, Jabalpur',
+      pinCode: '482001',
+    ),
+    Student(
+      id: '2',
+      rollNo: '102',
+      name: 'Ananya Verma',
+      className: 'Class 10-A',
+      fatherName: 'Suresh Verma',
+      dob: '22/03/2011',
+      mobile: '9425198765',
+      bloodGroup: 'O+',
+      address: 'Wright Town, Jabalpur',
+      pinCode: '482002',
+    ),
+  ];
+
+  final ImagePicker _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedData();
+  }
+
+  Future<void> _loadSavedData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final dStr = prefs.getString('krishna_design_v2');
+    final sStr = prefs.getString('krishna_students_v2');
+    if (dStr != null) {
+      setState(() => _design = CardDesign.fromJson(jsonDecode(dStr)));
+    }
+    if (sStr != null) {
+      final list = (jsonDecode(sStr) as List).map((e) => Student.fromJson(e)).toList();
+      if (list.isNotEmpty) {
+        setState(() => _students = list);
+      }
+    }
+  }
+
+  Future<void> _saveData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('krishna_design_v2', jsonEncode(_design.toJson()));
+    await prefs.setString('krishna_students_v2', jsonEncode(_students.map((e) => e.toJson()).toList()));
+  }
+
+  Student get _currentStudent {
+    if (_students.isEmpty) {
+      return Student(id: '0', rollNo: '001', name: 'Sample Student', className: 'Class 1', fatherName: 'Parent Name', dob: '01/01/2015', mobile: '9999999999', bloodGroup: 'O+', address: 'Jabalpur', pinCode: '482001');
+    }
+    if (_selectedIdx >= _students.length) _selectedIdx = 0;
+    return _students[_selectedIdx];
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+  }
+
+  Future<void> _saveBytesWithFolderPopup(Uint8List bytes, String fileName, String title) async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF111827),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text('File: $fileName (${(bytes.length / 1024).toStringAsFixed(1)} KB)', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              icon: const Icon(Icons.folder_open),
+              label: const Text('Select Folder & Save (Phone Storage)'),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                try {
+                  String? dirPath = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Select Save Folder');
+                  if (dirPath != null) {
+                    final file = File('$dirPath/$fileName');
+                    await file.writeAsBytes(bytes);
+                    _toast('Saved in: $dirPath/$fileName');
+                    return;
+                  }
+                } catch (_) {}
+                final fallbackDir = await getApplicationDocumentsDirectory();
+                final file = File('${fallbackDir.path}/$fileName');
+                await file.writeAsBytes(bytes);
+                await Share.shareXFiles([XFile(file.path)], text: 'Saved from Krishna ID Card Maker');
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.share),
+              label: const Text('Share / Send on WhatsApp'),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final dir = await getTemporaryDirectory();
+                final file = File('${dir.path}/$fileName');
+                await file.writeAsBytes(bytes);
+                await Share.shareXFiles([XFile(file.path)], text: 'Krishna ID Card Maker Pro');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _directPrintProofPdf({int perPage = 10, bool includeBack = false}) async {
+    setState(() {
+      _busy = true;
+      _busyText = 'Generating HD A4 Proof PDF...';
+    });
+    try {
+      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design, perPage: perPage, includeBack: includeBack);
+      setState(() => _busy = false);
+      await Printing.layoutPdf(
+        name: '${_design.orgName.replaceAll(' ', '_')}_A4_Proof.pdf',
+        onLayout: (_) async => pdfBytes,
+      );
+    } catch (e) {
+      setState(() => _busy = false);
+      _toast('PDF Error: $e');
+    }
+  }
+
+  Future<void> _saveA4PdfToFolder({int perPage = 10, bool includeBack = false}) async {
+    setState(() {
+      _busy = true;
+      _busyText = 'Creating High-DPI A4 PDF...';
+    });
+    try {
+      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design, perPage: perPage, includeBack: includeBack);
+      setState(() => _busy = false);
+      await _saveBytesWithFolderPopup(pdfBytes, 'Krishna_A4_Proof_${perPage}Up.pdf', 'Save A4 Proof PDF');
+    } catch (e) {
+      setState(() => _busy = false);
+      _toast('Error: $e');
+    }
+  }
+
+  Future<void> _exportBulkHdZip() async {
+    setState(() {
+      _busy = true;
+      _busyText = 'Rendering 300 DPI HD Cards ZIP...';
+    });
+    try {
+      final archive = Archive();
+      for (int i = 0; i < _students.length; i++) {
+        final s = _students[i];
+        setState(() => _busyText = 'Rendering HD Card ${i + 1}/${_students.length}...');
+        final pdfBytes = await PdfEngine.generateSinglePdf(s, _design, isBack: false);
+        await for (final page in Printing.raster(pdfBytes, dpi: 300)) {
+          final png = await page.toPng();
+          final safeName = '${s.rollNo}_${s.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}.png';
+          archive.addFile(ArchiveFile(safeName, png.length, png));
+          break;
+        }
+      }
+      final zipBytes = ZipEncoder().encode(archive);
+      setState(() => _busy = false);
+      if (zipBytes != null) {
+        await _saveBytesWithFolderPopup(Uint8List.fromList(zipBytes), 'Krishna_HD_ID_Cards_300DPI.zip', 'Save Bulk 300 DPI HD Cards ZIP');
+      }
+    } catch (e) {
+      setState(() => _busy = false);
+      _toast('ZIP Error: $e');
+    }
+  }
+
+  Future<void> _captureStudentPhoto(ImageSource source) async {
+    final XFile? file = await _picker.pickImage(source: source, imageQuality: 95, maxWidth: 1200);
+    if (file == null) return;
+    final dir = await getApplicationDocumentsDirectory();
+    final saved = await File(file.path).copy('${dir.path}/photo_${_currentStudent.id}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    setState(() {
+      _currentStudent.photoPath = saved.path;
+      if (_tab == 1 && _autoAdvanceShoot && _selectedIdx < _students.length - 1) {
+        _selectedIdx++;
+      }
+    });
+    _saveData();
+    _toast('Photo Saved!');
+  }
+
+  Future<void> _bulkAutoMatchPhotos() async {
+    final res = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true);
+    if (res == null) return;
+    int matched = 0;
+    for (final f in res.files) {
+      if (f.path == null) continue;
+      final base = f.name.split('.').first.toLowerCase().trim();
+      for (final s in _students) {
+        if (s.rollNo.toLowerCase().trim() == base || s.name.toLowerCase().trim() == base) {
+          s.photoPath = f.path;
+          matched++;
+          break;
+        }
+      }
+    }
+    setState(() {});
+    _saveData();
+    _toast('$matched Student Photos Auto-Matched!');
+  }
+
+  Future<void> _downloadSampleExcel() async {
+    final excel = xl.Excel.createExcel();
+    final sheet = excel['Students'];
+    sheet.appendRow([
+      xl.TextCellValue('Roll No'),
+      xl.TextCellValue('Name'),
+      xl.TextCellValue('Class'),
+      xl.TextCellValue('Father Name'),
+      xl.TextCellValue('DOB'),
+      xl.TextCellValue('Mobile'),
+      xl.TextCellValue('Blood Group'),
+      xl.TextCellValue('Address'),
+      xl.TextCellValue('PIN Code'),
+    ]);
+    sheet.appendRow([
+      xl.TextCellValue('105'),
+      xl.TextCellValue('Rohan Gupta'),
+      xl.TextCellValue('Class 9-B'),
+      xl.TextCellValue('Manoj Gupta'),
+      xl.TextCellValue('10/05/2012'),
+      xl.TextCellValue('9876543210'),
+      xl.TextCellValue('A+'),
+      xl.TextCellValue('Golbazar, Jabalpur'),
+      xl.TextCellValue('482002'),
+    ]);
+    final bytes = excel.save();
+    if (bytes != null) {
+      await _saveBytesWithFolderPopup(Uint8List.fromList(bytes), 'Krishna_Sample_Students.xlsx', 'Save Sample Excel File');
+    }
+  }
+
+  Future<void> _importExcel() async {
+    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
+    if (res == null || res.files.single.path == null) return;
+    try {
+      final bytes = File(res.files.single.path!).readAsBytesSync();
+      final excel = xl.Excel.decodeBytes(bytes);
+      final sheet = excel.tables.values.first;
+      final imported = <Student>[];
+      for (int i = 1; i < sheet.rows.length; i++) {
+        final r = sheet.rows[i];
+        String val(int idx) => idx < r.length ? (r[idx]?.value?.toString().trim() ?? '') : '';
+        if (val(1).isEmpty) continue;
+        imported.add(Student(
+          id: '${DateTime.now().millisecondsSinceEpoch}_$i',
+          rollNo: val(0),
+          name: val(1),
+          className: val(2),
+          fatherName: val(3),
+          dob: val(4),
+          mobile: val(5),
+          bloodGroup: val(6),
+          address: val(7),
+          pinCode: val(8),
+        ));
+      }
+      if (imported.isNotEmpty) {
+        setState(() {
+          _students = imported;
+          _selectedIdx = 0;
+        });
+        _saveData();
+        _toast('${imported.length} Students Imported from Excel!');
+      }
+    } catch (e) {
+      _toast('Excel Error: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Scaffold(
+          appBar: AppBar(
+            backgroundColor: const Color(0xFF0F172A),
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Krishna ID Studio PRO', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                Text('SHREE KRISHNA GRAPHICS • NATIVE', style: TextStyle(fontSize: 9, color: Colors.amber)),
+              ],
+            ),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF16A34A),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  icon: const Icon(Icons.print, size: 16),
+                  label: const Text('Proof PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  onPressed: () => _directPrintProofPdf(perPage: 10, includeBack: false),
+                ),
+              ),
+            ],
+          ),
+          body: IndexedStack(
+            index: _tab,
+            children: [
+              _buildStudioTab(),
+              _buildShootTab(),
+              _buildDataTab(),
+              _buildExportTab(),
+            ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            backgroundColor: const Color(0xFF0F172A),
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.design_services), label: 'Studio'),
+              NavigationDestination(icon: Icon(Icons.camera_alt), label: 'Shoot'),
+              NavigationDestination(icon: Icon(Icons.table_chart), label: 'Data'),
+              NavigationDestination(icon: Icon(Icons.picture_as_pdf), label: 'Export'),
+            ],
+          ),
+        ),
+        if (_busy)
+          Container(
+            color: Colors.black87,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(color: Colors.amber),
+                  const SizedBox(height: 14),
+                  Text(_busyText, style: const TextStyle(color: Colors.white, fontSize: 14, decoration: TextDecoration.none)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildStudioTab() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Row(
+          children: [
+            ChoiceChip(
+              label: const Text('FRONT'),
+              selected: !_showBack,
+              onSelected: (_) => setState(() => _showBack = false),
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('BACK'),
+              selected: _showBack,
+              onSelected: (_) => setState(() => _showBack = true),
+            ),
+            const Spacer(),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.screen_rotation, size: 16),
+              label: Text(_design.isHorizontal ? 'Horizontal' : 'Vertical', style: const TextStyle(fontSize: 12)),
+              onPressed: () {
+                setState(() => _design.isHorizontal = !_design.isHorizontal);
+                _saveData();
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: GestureDetector(
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => Dialog(
+                backgroundColor: Colors.transparent,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildLiveCardWidget(scale: 1.35),
+                    const SizedBox(height: 12),
+                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close Preview')),
+                  ],
+                ),
+              ),
+            ),
+            child: _buildLiveCardWidget(scale: 1.0),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: Text('Preview: ${_currentStudent.name} (Tap card to Zoom)', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        ),
+        const SizedBox(height: 14),
+        ExpansionTile(
+          initiallyExpanded: true,
+          title: const Text('1. 25 Vector Templates & Category', style: TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 3.2,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemCount: kTemplates.length,
+              itemBuilder: (_, i) {
+                final t = kTemplates[i];
+                final active = _design.templateIndex == i;
+                return InkWell(
+                  onTap: () {
+                    setState(() {
+                      _design.templateIndex = i;
+                      _design.primaryColor = t.primary.value;
+                      _design.accentColor = t.accent.value;
+                    });
+                    _saveData();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: active ? t.primary.withOpacity(0.35) : const Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: active ? Colors.amber : Colors.white12, width: active ? 2 : 1),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(radius: 8, backgroundColor: t.primary, child: CircleAvatar(radius: 4, backgroundColor: t.accent)),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('${i + 1}. ${t.name}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+        ExpansionTile(
+          title: const Text('2. School / Org Name, Logo & Sign', style: TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            _textInput('School / Company Name', _design.orgName, (v) => _design.orgName = v),
+            _textInput('Tagline / Affiliation', _design.tagline, (v) => _design.tagline = v),
+            _textInput('Address & PIN', _design.orgAddress, (v) => _design.orgAddress = v),
+            _textInput('Emergency Helpline', _design.emergencyPhone, (v) => _design.emergencyPhone = v),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.image),
+                    label: const Text('Upload Logo'),
+                    onPressed: () async {
+                      final f = await _picker.pickImage(source: ImageSource.gallery);
+                      if (f != null) {
+                        setState(() => _design.logoPath = f.path);
+                        _saveData();
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.draw),
+                    label: const Text('Principal Sign'),
+                    onPressed: () async {
+                      final f = await _picker.pickImage(source: ImageSource.gallery);
+                      if (f != null) {
+                        setState(() => _design.signPath = f.path);
+                        _saveData();
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+        ExpansionTile(
+          title: const Text('3. Font Size, Position & Colors', style: TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            _sliderRow('School Name Size', _design.orgFontSize, 7, 16, (v) => _design.orgFontSize = v),
+            _sliderRow('Tagline Size', _design.taglineFontSize, 5, 11, (v) => _design.taglineFontSize = v),
+            _sliderRow('Student Details Size', _design.detailsFontSize, 5.5, 11, (v) => _design.detailsFontSize = v),
+            _sliderRow('Push Details Down (Y)', _design.detailsYOffset, 0, 20, (v) => _design.detailsYOffset = v),
+            const SizedBox(height: 6),
+            _colorPickerRow('Header Color', _design.primaryColor, (c) => _design.primaryColor = c),
+            _colorPickerRow('Accent Color', _design.accentColor, (c) => _design.accentColor = c),
+            _colorPickerRow('Details Text Color', _design.detailsTextColor, (c) => _design.detailsTextColor = c),
+            SwitchListTile(
+              title: const Text('Auto QR Code on Card'),
+              value: _design.showQr,
+              onChanged: (v) {
+                setState(() => _design.showQr = v);
+                _saveData();
+              },
+            ),
+          ],
+        ),
+        ExpansionTile(
+          title: const Text('4. Back-Side Rules & Session', style: TextStyle(fontWeight: FontWeight.bold)),
+          children: [
+            _textInput('Session Text', _design.sessionText, (v) => _design.sessionText = v),
+            _textInput('Back-Side Rules / Instructions', _design.backRules, (v) => _design.backRules = v, maxLines: 4),
+          ],
+        ),
+        const SizedBox(height: 30),
+      ],
+    );
+  }
+
+  Widget _buildShootTab() {
+    final s = _currentStudent;
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(14)),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Student ${_selectedIdx + 1} of ${_students.length}', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+                  Row(
+                    children: [
+                      const Text('Auto-Next', style: TextStyle(fontSize: 12)),
+                      Switch(value: _autoAdvanceShoot, onChanged: (v) => setState(() => _autoAdvanceShoot = v)),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              CircleAvatar(
+                radius: 56,
+                backgroundColor: Colors.white12,
+                backgroundImage: (s.photoPath != null && File(s.photoPath!).existsSync()) ? FileImage(File(s.photoPath!)) : null,
+                child: (s.photoPath == null || !File(s.photoPath!).existsSync()) ? const Icon(Icons.person, size: 48) : null,
+              ),
+              const SizedBox(height: 10),
+              Text(s.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Text('${s.className}  •  Roll No: ${s.rollNo}', style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), backgroundColor: const Color(0xFF2563EB)),
+                      icon: const Icon(Icons.camera_alt),
+                      label: const Text('NATIVE CAMERA'),
+                      onPressed: () => _captureStudentPhoto(ImageSource.camera),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                      icon: const Icon(Icons.photo_library),
+                      label: const Text('GALLERY'),
+                      onPressed: () => _captureStudentPhoto(ImageSource.gallery),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Previous'),
+                    onPressed: _selectedIdx > 0 ? () => setState(() => _selectedIdx--) : null,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.arrow_forward),
+                    label: const Text('Next Student'),
+                    onPressed: _selectedIdx < _students.length - 1 ? () => setState(() => _selectedIdx++) : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.auto_fix_high),
+          label: const Text('Bulk Auto-Match Photos (By Roll No / Name)'),
+          onPressed: _bulkAutoMatchPhotos,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDataTab() {
+    final visible = _missingPhotoOnly ? _students.where((s) => s.photoPath == null).toList() : _students;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(10),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(icon: const Icon(Icons.person_add, size: 16), label: const Text('Add Student'), onPressed: () => _openStudentDialog()),
+              OutlinedButton.icon(icon: const Icon(Icons.upload_file, size: 16), label: const Text('Import Excel'), onPressed: _importExcel),
+              OutlinedButton.icon(icon: const Icon(Icons.download, size: 16), label: const Text('Sample Excel'), onPressed: _downloadSampleExcel),
+              FilterChip(
+                label: const Text('Missing Photo'),
+                selected: _missingPhotoOnly,
+                onSelected: (v) => setState(() => _missingPhotoOnly = v),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: visible.length,
+            itemBuilder: (_, i) {
+              final s = visible[i];
+              final realIdx = _students.indexOf(s);
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundImage: (s.photoPath != null && File(s.photoPath!).existsSync()) ? FileImage(File(s.photoPath!)) : null,
+                  child: (s.photoPath == null || !File(s.photoPath!).existsSync()) ? const Icon(Icons.person) : null,
+                ),
+                title: Text('${s.name} (${s.rollNo})', style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('${s.className} • PIN: ${s.pinCode} • ${s.mobile}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(icon: const Icon(Icons.edit, size: 18), onPressed: () => _openStudentDialog(existing: s)),
+                    IconButton(
+                      icon: const Icon(Icons.delete, size: 18, color: Colors.redAccent),
+                      onPressed: () {
+                        setState(() => _students.removeAt(realIdx));
+                        _saveData();
+                      },
+                    ),
+                  ],
+                ),
+                onTap: () {
+                  setState(() {
+                    _selectedIdx = realIdx;
+                    _tab = 0;
+                  });
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExportTab() {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        _exportCard(
+          '1. Direct Print Proof PDF (10 Cards / A4)',
+          'Opens native Android Print / Save PDF directly with 0.2mm cut marks.',
+          Icons.print,
+          const Color(0xFF16A34A),
+          () => _directPrintProofPdf(perPage: 10, includeBack: false),
+        ),
+        _exportCard(
+          '2. Direct Print Front + Back Duplex A4 PDF',
+          'Auto-mirrored back side for double-sided printing (10 Cards/A4).',
+          Icons.flip,
+          const Color(0xFF2563EB),
+          () => _directPrintProofPdf(perPage: 10, includeBack: true),
+        ),
+        _exportCard(
+          '3. Save A4 Proof PDF to Custom Folder',
+          'Choose your exact phone folder or share directly on WhatsApp.',
+          Icons.folder,
+          const Color(0xFFD97706),
+          () => _saveA4PdfToFolder(perPage: 10, includeBack: true),
+        ),
+        _exportCard(
+          '4. Save 9-Up Portrait A4 Sheet PDF',
+          '3x3 upright A4 layout with cut marks.',
+          Icons.grid_view,
+          const Color(0xFF7C3AED),
+          () => _saveA4PdfToFolder(perPage: 9, includeBack: false),
+        ),
+        _exportCard(
+          '5. Bulk 300 DPI HD PNG Cards (ZIP + Folder Popup)',
+          'Exports every student card as a sharp 300 DPI HD image inside a ZIP.',
+          Icons.archive,
+          const Color(0xFF0891B2),
+          _exportBulkHdZip,
+        ),
+        _exportCard(
+          '6. Single CR80 Card Vector PDF (${_currentStudent.name})',
+          'Exact 54×86mm PVC printer-ready PDF.',
+          Icons.badge,
+          const Color(0xFFDC2626),
+          () async {
+            final bytes = await PdfEngine.generateSinglePdf(_currentStudent, _design, isBack: _showBack);
+            await _saveBytesWithFolderPopup(bytes, '${_currentStudent.rollNo}_CR80.pdf', 'Save Single CR80 PDF');
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _exportCard(String title, String sub, IconData icon, Color color, VoidCallback onTap) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(14),
+        leading: CircleAvatar(backgroundColor: color, child: Icon(icon, color: Colors.white)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub, style: const TextStyle(fontSize: 11, color: Colors.white70))),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Widget _buildLiveCardWidget({double scale = 1.0}) {
+    final s = _currentStudent;
+    final w = (_design.isHorizontal ? 260.0 : 180.0) * scale;
+    final h = (_design.isHorizontal ? 164.0 : 284.0) * scale;
+    final primary = Color(_design.primaryColor);
+    final accent = Color(_design.accentColor);
+    final orgTxt = Color(_design.orgTextColor);
+    final detTxt = Color(_design.detailsTextColor);
+
+    if (_showBack) {
+      return Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)]),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              color: primary,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              child: Text('RULES & INSTRUCTIONS', textAlign: TextAlign.center, style: TextStyle(color: orgTxt, fontSize: 9 * scale, fontWeight: FontWeight.bold)),
+            ),
+            Container(height: 3, color: accent),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_design.backRules, style: TextStyle(color: detTxt, fontSize: 7.5 * scale, height: 1.4)),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(color: Colors.red.shade50, border: Border.all(color: Colors.red.shade200), borderRadius: BorderRadius.circular(4)),
+                      child: Text('Emergency: ${_design.emergencyPhone}', textAlign: TextAlign.center, style: TextStyle(color: Colors.red.shade900, fontSize: 7.5 * scale, fontWeight: FontWeight.bold)),
+                    ),
+                    const Spacer(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(_design.sessionText, style: TextStyle(color: detTxt, fontSize: 7 * scale, fontWeight: FontWeight.bold)),
+                        Text('Principal Sign', style: TextStyle(color: Colors.grey.shade700, fontSize: 7 * scale)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              color: primary,
+              padding: const EdgeInsets.all(4),
+              child: Text(_design.orgAddress, textAlign: TextAlign.center, style: TextStyle(color: orgTxt, fontSize: 6 * scale)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget photoWidget(double pwW, double pwH) {
+      final hasPhoto = s.photoPath != null && File(s.photoPath!).existsSync();
+      return Container(
+        width: pwW,
+        height: pwH,
+        decoration: BoxDecoration(
+          color: Colors.grey.shade200,
+          border: Border.all(color: accent, width: 2),
+          borderRadius: BorderRadius.circular(_design.photoShape == 'circle' ? pwW / 2 : 6),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: hasPhoto ? Image.file(File(s.photoPath!), fit: BoxFit.cover) : const Icon(Icons.person, color: Colors.grey),
+      );
+    }
+
+    Widget row(String k, String v) {
+      if (v.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 1.5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 42 * scale, child: Text(k, style: TextStyle(fontSize: _design.detailsFontSize * 0.9 * scale, fontWeight: FontWeight.bold, color: primary))),
+            Text(': ', style: TextStyle(fontSize: _design.detailsFontSize * 0.9 * scale, color: detTxt)),
+            Expanded(child: Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: _design.detailsFontSize * 0.9 * scale, color: detTxt))),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)]),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: primary,
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+            child: Column(
+              children: [
+                Text(_design.orgName, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(color: orgTxt, fontSize: _design.orgFontSize * 0.9 * scale, fontWeight: FontWeight.bold)),
+                Text(_design.tagline, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt.withOpacity(0.9), fontSize: _design.taglineFontSize * 0.9 * scale)),
+              ],
+            ),
+          ),
+          Container(height: 3, color: accent),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(7, 4 + _design.detailsYOffset * 0.5, 7, 3),
+              child: _design.isHorizontal
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        photoWidget(52 * scale, 64 * scale),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(s.name.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
+                              Text('${s.className} • Roll: ${s.rollNo}', style: TextStyle(fontSize: 7 * scale, fontWeight: FontWeight.bold, color: accent)),
+                              const SizedBox(height: 2),
+                              row('Father', s.fatherName),
+                              row('Mobile', s.mobile),
+                              row('PIN', s.pinCode),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        photoWidget(54 * scale, 66 * scale),
+                        const SizedBox(height: 4),
+                        Text(s.name.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: (_design.detailsFontSize + 1.5) * scale, fontWeight: FontWeight.bold, color: primary)),
+                        Container(
+                          margin: const EdgeInsets.only(top: 2, bottom: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
+                          decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
+                          child: Text('${s.className} | Roll: ${s.rollNo}', style: TextStyle(fontSize: 6.5 * scale, fontWeight: FontWeight.bold, color: Colors.white)),
+                        ),
+                        row('Father', s.fatherName),
+                        row('DOB', s.dob),
+                        row('Mobile', s.mobile),
+                        row('Blood', s.bloodGroup),
+                        row('PIN', s.pinCode),
+                        const Spacer(),
+                        if (_design.showQr)
+                          Align(
+                            alignment: Alignment.bottomLeft,
+                            child: QrImageView(data: '${s.rollNo}|${s.name}', version: QrVersions.auto, size: 24 * scale, padding: EdgeInsets.zero),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            color: primary,
+            padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+            child: Text(_design.orgAddress, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: orgTxt, fontSize: 5.5 * scale)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _textInput(String label, String initial, Function(String) onChange, {int maxLines = 1}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextFormField(
+        initialValue: initial,
+        maxLines: maxLines,
+        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+        onChanged: (v) {
+          setState(() => onChange(v));
+          _saveData();
+        },
+      ),
+    );
+  }
+
+  Widget _sliderRow(String label, double val, double min, double max, Function(double) onChange) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [Text(label, style: const TextStyle(fontSize: 12)), Text(val.toStringAsFixed(1), style: const TextStyle(color: Colors.amber, fontSize: 12))],
+        ),
+        Slider(
+          value: val.clamp(min, max),
+          min: min,
+          max: max,
+          onChanged: (v) {
+            setState(() => onChange(v));
+            _saveData();
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _colorPickerRow(String label, int current, Function(int) onSelect) {
+    const colors = [0xFF1E3A8A, 0xFF065F46, 0xFF991B1B, 0xFF0F172A, 0xFFC2410C, 0xFF581C87, 0xFFF59E0B, 0xFF0284C7, 0xFFFFFFFF];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          SizedBox(width: 110, child: Text(label, style: const TextStyle(fontSize: 12))),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: colors.map((c) {
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => onSelect(c));
+                      _saveData();
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: Color(c),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: current == c ? Colors.amber : Colors.white30, width: current == c ? 2.5 : 1),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openStudentDialog({Student? existing}) async {
+    final roll = TextEditingController(text: existing?.rollNo ?? '${101 + _students.length}');
+    final name = TextEditingController(text: existing?.name ?? '');
+    final cls = TextEditingController(text: existing?.className ?? 'Class 10-A');
+    final father = TextEditingController(text: existing?.fatherName ?? '');
+    final dob = TextEditingController(text: existing?.dob ?? '');
+    final mob = TextEditingController(text: existing?.mobile ?? '');
+    final bg = TextEditingController(text: existing?.bloodGroup ?? 'O+');
+    final addr = TextEditingController(text: existing?.address ?? '');
+    final pin = TextEditingController(text: existing?.pinCode ?? '482001');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null ? 'Add Student' : 'Edit Student'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: roll, decoration: const InputDecoration(labelText: 'Roll No / ID')),
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Full Name')),
+              TextField(controller: cls, decoration: const InputDecoration(labelText: 'Class / Designation')),
+              TextField(controller: father, decoration: const InputDecoration(labelText: 'Father Name')),
+              TextField(controller: dob, decoration: const InputDecoration(labelText: 'DOB')),
+              TextField(controller: mob, decoration: const InputDecoration(labelText: 'Mobile No')),
+              TextField(controller: bg, decoration: const InputDecoration(labelText: 'Blood Group')),
+              TextField(controller: addr, decoration: const InputDecoration(labelText: 'Address')),
+              TextField(controller: pin, decoration: const InputDecoration(labelText: 'PIN Code')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              if (name.text.trim().isEmpty) return;
+              setState(() {
+                if (existing != null) {
+                  existing.rollNo = roll.text;
+                  existing.name = name.text;
+                  existing.className = cls.text;
+                  existing.fatherName = father.text;
+                  existing.dob = dob.text;
+                  existing.mobile = mob.text;
+                  existing.bloodGroup = bg.text;
+                  existing.address = addr.text;
+                  existing.pinCode = pin.text;
+                } else {
+                  _students.add(Student(
+                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    rollNo: roll.text,
+                    name: name.text,
+                    className: cls.text,
+                    fatherName: father.text,
+                    dob: dob.text,
+                    mobile: mob.text,
+                    bloodGroup: bg.text,
+                    address: addr.text,
+                    pinCode: pin.text,
+                  ));
+                }
+              });
+              _saveData();
+              Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}
