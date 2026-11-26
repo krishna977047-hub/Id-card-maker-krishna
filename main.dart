@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -28,13 +29,83 @@ void main() {
   runApp(const KrishnaIdMakerApp());
 }
 
+/// Top-level background isolate worker for Auto Photo Correction + 3:4 Passport Crop + Optional Studio BG
+Uint8List _photoAutoCorrectWorker(Map<String, dynamic> args) {
+  final Uint8List rawBytes = args['bytes'] as Uint8List;
+  final bool autoCorrect = args['autoCorrect'] as bool;
+  final bool removeBg = args['removeBg'] as bool;
+  final int targetBgHex = args['bgHex'] as int;
+
+  final decoded = img_lib.decodeImage(rawBytes);
+  if (decoded == null) return rawBytes;
+
+  // 1. Fix phone camera EXIF rotation
+  var image = img_lib.bakeOrientation(decoded);
+
+  // 2. Auto 3:4 Passport Center Crop & Color Enhancement
+  if (autoCorrect) {
+    int targetW = image.width;
+    int targetH = (image.width * 4 / 3).round();
+    if (targetH > image.height) {
+      targetH = image.height;
+      targetW = (image.height * 3 / 4).round();
+    }
+    final cropX = (image.width - targetW) ~/ 2;
+    final cropY = ((image.height - targetH) * 0.35).round().clamp(0, image.height - targetH);
+    image = img_lib.copyCrop(
+      image,
+      x: cropX,
+      y: cropY,
+      width: targetW,
+      height: targetH,
+    );
+
+    // Crisp print resolution for CR80 cards
+    image = img_lib.copyResize(image, width: 450, height: 600);
+
+    // Auto lighting, contrast & colour boost
+    image = img_lib.adjustColor(
+      image,
+      brightness: 1.07,
+      contrast: 1.12,
+      saturation: 1.08,
+    );
+  } else if (image.width > 900) {
+    image = img_lib.copyResize(image, width: 720);
+  }
+
+  // 3. Optional Plain-Wall / Green-Screen Studio Background Replacement
+  if (removeBg) {
+    final bgCol = img_lib.ColorRgb8(
+      (targetBgHex >> 16) & 0xFF,
+      (targetBgHex >> 8) & 0xFF,
+      targetBgHex & 0xFF,
+    );
+    for (int y = 0; y < image.height; y++) {
+      for (int x = 0; x < image.width; x++) {
+        final pixel = image.getPixel(x, y);
+        final r = pixel.r.toInt();
+        final g = pixel.g.toInt();
+        final b = pixel.b.toInt();
+        if ((r > 195 && g > 195 && b > 195) ||
+            (r > 240 && g > 210) ||
+            (r < 110 && g > 170 && b < 110)) {
+          image.setPixel(x, y, bgCol);
+        }
+      }
+    }
+  }
+
+  return Uint8List.fromList(img_lib.encodeJpg(image, quality: 92));
+}
+
 class KrishnaIdMakerApp extends StatelessWidget {
   const KrishnaIdMakerApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Krishna ID Card Maker PRO v2.0',
+      title: 'Krishna ID Card Maker PRO v2.5',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -47,7 +118,7 @@ class KrishnaIdMakerApp extends StatelessWidget {
   }
 }
 
-// ======================= DATA MODELS =======================
+// ======================= DATA MODELS & 200 TEMPLATES =======================
 
 class BrandPalette {
   final int primary;
@@ -56,42 +127,95 @@ class BrandPalette {
 }
 
 class CardTemplate {
-  final int id;
+  final int id; // 0..99
+  final bool isHorizontal;
+  final String code; // V-001..V-100 or H-001..H-100
   final String name;
+  final String style;
+  final String styleLabel;
   final Color primary;
   final Color accent;
-  final String style;
+  final Color bgTint;
+  final String defaultPhotoShape; // 'rounded', 'circle', 'square'
 
-  const CardTemplate(this.id, this.name, this.primary, this.accent, this.style);
+  const CardTemplate({
+    required this.id,
+    required this.isHorizontal,
+    required this.code,
+    required this.name,
+    required this.style,
+    required this.styleLabel,
+    required this.primary,
+    required this.accent,
+    required this.bgTint,
+    required this.defaultPhotoShape,
+  });
 }
 
-const List<CardTemplate> kTemplates = [
-  CardTemplate(0, 'Classic Navy Gold', Color(0xFF1E3A8A), Color(0xFFF59E0B), 'classic'),
-  CardTemplate(1, 'Emerald Wave', Color(0xFF065F46), Color(0xFF34D399), 'wave'),
-  CardTemplate(2, 'Royal Crimson', Color(0xFF991B1B), Color(0xFFFBBF24), 'diagonal'),
-  CardTemplate(3, 'Corporate Slate', Color(0xFF0F172A), Color(0xFF38BDF8), 'sidebar'),
-  CardTemplate(4, 'Saffron Heritage', Color(0xFFC2410C), Color(0xFF1E293B), 'classic'),
-  CardTemplate(5, 'Indigo Modern', Color(0xFF3730A3), Color(0xFFA78BFA), 'modern'),
-  CardTemplate(6, 'Teal Executive', Color(0xFF115E59), Color(0xFF2DD4BF), 'framed'),
-  CardTemplate(7, 'Purple Crown', Color(0xFF581C87), Color(0xFFE879F9), 'badge'),
-  CardTemplate(8, 'Ocean Breeze', Color(0xFF0369A1), Color(0xFF7DD3FC), 'wave'),
-  CardTemplate(9, 'Forest Scholar', Color(0xFF14532D), Color(0xFF86EFAC), 'stripe'),
-  CardTemplate(10, 'Maroon Classic', Color(0xFF7F1D1D), Color(0xFFFCA5A5), 'framed'),
-  CardTemplate(11, 'Midnight Cyan', Color(0xFF164E63), Color(0xFF22D3EE), 'diagonal'),
-  CardTemplate(12, 'Golden Elite', Color(0xFF1C1917), Color(0xFFD97706), 'modern'),
-  CardTemplate(13, 'Cobalt Tech', Color(0xFF1D4ED8), Color(0xFF93C5FD), 'sidebar'),
-  CardTemplate(14, 'Rose Academy', Color(0xFF9D174D), Color(0xFFF9A8D4), 'badge'),
-  CardTemplate(15, 'Amber Prime', Color(0xFFB45309), Color(0xFFFDE68A), 'split'),
-  CardTemplate(16, 'Steel Minimal', Color(0xFF334155), Color(0xFF94A3B8), 'minimal'),
-  CardTemplate(17, 'Violet Spark', Color(0xFF4C1D95), Color(0xFFC4B5FD), 'wave'),
-  CardTemplate(18, 'Ruby Corporate', Color(0xFFBE123C), Color(0xFFFDA4AF), 'stripe'),
-  CardTemplate(19, 'Jade Institute', Color(0xFF047857), Color(0xFFA7F3D0), 'split'),
-  CardTemplate(20, 'Sapphire Pro', Color(0xFF1E40AF), Color(0xFF60A5FA), 'diagonal'),
-  CardTemplate(21, 'Bronze Crest', Color(0xFF78350F), Color(0xFFFCD34D), 'framed'),
-  CardTemplate(22, 'Charcoal Red', Color(0xFF18181B), Color(0xFFEF4444), 'sidebar'),
-  CardTemplate(23, 'Skyline Blue', Color(0xFF0284C7), Color(0xFFBAE6FD), 'modern'),
-  CardTemplate(24, 'Regal Orchid', Color(0xFF701A75), Color(0xFFF0ABFC), 'classic'),
-];
+class TemplateCatalog {
+  static const List<({String key, String label})> styles = [
+    (key: 'classic', label: 'Classic'),
+    (key: 'wave', label: 'Curved'),
+    (key: 'diagonal', label: 'Gradient'),
+    (key: 'sidebar', label: 'Left Strip'),
+    (key: 'modern', label: 'Soft Tint'),
+    (key: 'framed', label: 'Framed'),
+    (key: 'badge', label: 'Badge'),
+    (key: 'stripe', label: 'Right Strip'),
+    (key: 'split', label: 'Dual Split'),
+    (key: 'minimal', label: 'Minimal'),
+  ];
+
+  static const List<({String name, int p, int a, int bg})> palettes = [
+    (name: 'Navy Gold', p: 0xFF1E3A8A, a: 0xFFF59E0B, bg: 0xFFF1F5FF),
+    (name: 'Emerald Mint', p: 0xFF065F46, a: 0xFF10B981, bg: 0xFFECFDF5),
+    (name: 'Royal Crimson', p: 0xFF991B1B, a: 0xFFFBBF24, bg: 0xFFFEF2F2),
+    (name: 'Corporate Slate', p: 0xFF0F172A, a: 0xFF0284C7, bg: 0xFFF1F5F9),
+    (name: 'Saffron Crest', p: 0xFFC2410C, a: 0xFF1E293B, bg: 0xFFFFF7ED),
+    (name: 'Indigo Royal', p: 0xFF3730A3, a: 0xFFEC4899, bg: 0xFFEEF2FF),
+    (name: 'Teal Executive', p: 0xFF115E59, a: 0xFF14B8A6, bg: 0xFFF0FDFA),
+    (name: 'Purple Crown', p: 0xFF581C87, a: 0xFFD946EF, bg: 0xFFFAF5FF),
+    (name: 'Maroon Heritage', p: 0xFF7F1D1D, a: 0xFFD97706, bg: 0xFFFFF5F5),
+    (name: 'Ocean Sapphire', p: 0xFF0369A1, a: 0xFF38BDF8, bg: 0xFFF0F9FF),
+  ];
+
+  static const List<String> _shapes = ['rounded', 'circle', 'square'];
+
+  static final List<CardTemplate> vertical100 = _build(false);
+  static final List<CardTemplate> horizontal100 = _build(true);
+
+  static List<CardTemplate> _build(bool horizontal) {
+    final prefix = horizontal ? 'H' : 'V';
+    final List<CardTemplate> list = [];
+    int idx = 0;
+    for (int s = 0; s < styles.length; s++) {
+      for (int p = 0; p < palettes.length; p++) {
+        final st = styles[s];
+        final pal = palettes[p];
+        final numStr = (idx + 1).toString().padLeft(3, '0');
+        list.add(CardTemplate(
+          id: idx,
+          isHorizontal: horizontal,
+          code: '$prefix-$numStr',
+          name: '${pal.name}${st.label}',
+          style: st.key,
+          styleLabel: st.label,
+          primary: Color(pal.p),
+          accent: Color(pal.a),
+          bgTint: Color(pal.bg),
+          defaultPhotoShape: _shapes[(s + p) % 3],
+        ));
+        idx++;
+      }
+    }
+    return list;
+  }
+
+  static CardTemplate getTemplate(int index, bool isHorizontal) {
+    final list = isHorizontal ? horizontal100 : vertical100;
+    return list[index.clamp(0, list.length - 1)];
+  }
+}
 
 class Student {
   String id;
@@ -157,7 +281,7 @@ class CardDesign {
   String emergencyPhone;
   String sessionText;
   String backRules;
-  int templateIndex;
+  int templateIndex; // 0..99
   bool isHorizontal;
   int primaryColor;
   int accentColor;
@@ -168,13 +292,14 @@ class CardDesign {
   double detailsFontSize;
   double detailsYOffset;
   bool showQr;
-  String photoShape;
+  String photoShape; // 'rounded', 'circle', 'square'
   String? logoPath;
   String? signPath;
   String? corelDrawOverlayPath;
   bool applyOverlay;
   bool useSignTransparent;
   bool usePhotoBackgroundChanger;
+  bool useAutoPhotoCorrection;
   int photoBgColor;
 
   CardDesign({
@@ -192,10 +317,10 @@ class CardDesign {
     this.accentColor = 0xFFF59E0B,
     this.orgTextColor = 0xFFFFFFFF,
     this.detailsTextColor = 0xFF0F172A,
-    this.orgFontSize = 11.0,
-    this.taglineFontSize = 6.5,
+    this.orgFontSize = 10.5,
+    this.taglineFontSize = 6.2,
     this.detailsFontSize = 7.5,
-    this.detailsYOffset = 4.0,
+    this.detailsYOffset = 3.0,
     this.showQr = true,
     this.photoShape = 'rounded',
     this.logoPath,
@@ -204,8 +329,39 @@ class CardDesign {
     this.applyOverlay = false,
     this.useSignTransparent = true,
     this.usePhotoBackgroundChanger = false,
+    this.useAutoPhotoCorrection = true,
     this.photoBgColor = 0xFFFFFFFF,
   });
+
+  CardDesign copyWithTemplate(CardTemplate t) => CardDesign(
+        category: category,
+        orgName: orgName,
+        tagline: tagline,
+        orgAddress: orgAddress,
+        emergencyPhone: emergencyPhone,
+        sessionText: sessionText,
+        backRules: backRules,
+        templateIndex: t.id,
+        isHorizontal: t.isHorizontal,
+        primaryColor: t.primary.value,
+        accentColor: t.accent.value,
+        orgTextColor: orgTextColor,
+        detailsTextColor: detailsTextColor,
+        orgFontSize: orgFontSize,
+        taglineFontSize: taglineFontSize,
+        detailsFontSize: detailsFontSize,
+        detailsYOffset: detailsYOffset,
+        showQr: showQr,
+        photoShape: t.defaultPhotoShape,
+        logoPath: logoPath,
+        signPath: signPath,
+        corelDrawOverlayPath: corelDrawOverlayPath,
+        applyOverlay: false,
+        useSignTransparent: useSignTransparent,
+        usePhotoBackgroundChanger: usePhotoBackgroundChanger,
+        useAutoPhotoCorrection: useAutoPhotoCorrection,
+        photoBgColor: photoBgColor,
+      );
 
   Map<String, dynamic> toJson() => {
         'category': category,
@@ -233,6 +389,7 @@ class CardDesign {
         'applyOverlay': applyOverlay,
         'useSignTransparent': useSignTransparent,
         'usePhotoBackgroundChanger': usePhotoBackgroundChanger,
+        'useAutoPhotoCorrection': useAutoPhotoCorrection,
         'photoBgColor': photoBgColor,
       };
 
@@ -244,16 +401,16 @@ class CardDesign {
         emergencyPhone: m['emergencyPhone'] ?? '+91 87701 79858',
         sessionText: m['sessionText'] ?? 'Session: 2026-2027',
         backRules: m['backRules'] ?? '1. Wear card daily.\n2. Return if found.',
-        templateIndex: m['templateIndex'] ?? 0,
+        templateIndex: (m['templateIndex'] ?? 0).clamp(0, 99),
         isHorizontal: m['isHorizontal'] ?? false,
         primaryColor: m['primaryColor'] ?? 0xFF1E3A8A,
         accentColor: m['accentColor'] ?? 0xFFF59E0B,
         orgTextColor: m['orgTextColor'] ?? 0xFFFFFFFF,
         detailsTextColor: m['detailsTextColor'] ?? 0xFF0F172A,
-        orgFontSize: (m['orgFontSize'] ?? 11.0).toDouble(),
-        taglineFontSize: (m['taglineFontSize'] ?? 6.5).toDouble(),
+        orgFontSize: (m['orgFontSize'] ?? 10.5).toDouble(),
+        taglineFontSize: (m['taglineFontSize'] ?? 6.2).toDouble(),
         detailsFontSize: (m['detailsFontSize'] ?? 7.5).toDouble(),
-        detailsYOffset: (m['detailsYOffset'] ?? 4.0).toDouble(),
+        detailsYOffset: (m['detailsYOffset'] ?? 3.0).toDouble(),
         showQr: m['showQr'] ?? true,
         photoShape: m['photoShape'] ?? 'rounded',
         logoPath: m['logoPath'],
@@ -262,15 +419,184 @@ class CardDesign {
         applyOverlay: m['applyOverlay'] ?? false,
         useSignTransparent: m['useSignTransparent'] ?? true,
         usePhotoBackgroundChanger: m['usePhotoBackgroundChanger'] ?? false,
+        useAutoPhotoCorrection: m['useAutoPhotoCorrection'] ?? true,
         photoBgColor: m['photoBgColor'] ?? 0xFFFFFFFF,
       );
 }
 
-// ======================= IMAGE & BG REMOVE UTILITIES =======================
+// ======================= IMAGE, AUTO-CORRECT & BG UTILITIES =======================
 
 class ImageFxEngine {
-  static Future<String> processAutomaticBackgroundRemoval(
-      String inputPath, int targetBgHexColor) async {
+  static Future<String> processAndSaveStudentPhoto({
+    required String inputPath,
+    required String studentId,
+    required bool autoCorrect,
+    required bool removeBg,
+    required int targetBgHexColor,
+  }) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final safeId = studentId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final outPath =
+        '${dir.path}/photo_${safeId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+    try {
+      final rawBytes = await File(inputPath).readAsBytes();
+      if (!autoCorrect && !removeBg) {
+        await File(outPath).writeAsBytes(rawBytes);
+        return outPath;
+      }
+      final processed = await compute(_photoAutoCorrectWorker, {
+        'bytes': rawBytes,
+        'autoCorrect': autoCorrect,
+        'removeBg': removeBg,
+        'bgHex': targetBgHexColor,
+      });
+      await File(outPath).writeAsBytes(processed);
+      return outPath;
+    } catch (_) {
+      final copied = await File(inputPath).copy(outPath);
+      return copied.path;
+    }
+  }
+
+  static Future<String> processSignatureTransparent(String inputPath) async {
+    try {
+      final file = File(inputPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return inputPath;
+
+      final outImage = img_lib.Image(
+        width: image.width,
+        height: image.height,
+        numChannels: 4,
+      );
+
+      for (int y = 0; y < image.height; y++) {
+        for (int x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          final r = pixel.r.toInt();
+          final g = pixel.g.toInt();
+          final b = pixel.b.toInt();
+
+          if (r > 200 && g > 200 && b > 200) {
+            outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 0));
+          } else {
+            outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 255));
+          }
+        }
+      }
+
+      final dir = await getApplicationDocumentsDirectory();
+      final outPath =
+          '${dir.path}/sig_transparent_${DateTime.now().millisecondsSinceEpoch}.png';
+      final outBytes = img_lib.encodePng(outImage);
+      await File(outPath).writeAsBytes(outBytes);
+      return outPath;
+    } catch (_) {
+      return inputPath;
+    }
+  }
+
+  static Future<BrandPalette> extractBrandingAIColors(String logoPath) async {
+    try {
+      final file = File(logoPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
+
+      int rSum = 0;
+      int gSum = 0;
+      int bSum = 0;
+      int count = 0;
+
+      for (int y = 0; y < image.height; y += 4) {
+        for (int x = 0; x < image.width; x += 4) {
+          final pixel = image.getPixel(x, y);
+          final r = pixel.r.toInt();
+          final g = pixel.g.toInt();
+          final b = pixel.b.toInt();
+          // Skip near-white pixels for accurate brand extraction
+          if (r > 235 && g > 235 && b > 235) continue;
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          count++;
+        }
+      }
+
+      if (count == 0) return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
+
+      final avgR = (rSum / count).round();
+      final avgG = (gSum / count).round();
+      final avgB = (bSum / count).round();
+
+      final primary = 0xFF000000 | (avgR << 16) | (avgG << 8) | avgB;
+      final accent =
+          0xFF000000 | ((255 - avgR) << 16) | ((255 - avgG) << 8) | (255 - avgB);
+
+      return BrandPalette(primary, accent);
+    } catch (_) {
+      return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
+    }
+  }
+}
+
+// ======================= PDF & HD RENDER ENGINE =======================
+
+class PdfEngine {
+  static pw.MemoryImage? _loadImg(String? path) {
+    if (path == null || path.isEmpty) return null;
+    try {
+      final f = File(path);
+      if (f.existsSync()) {
+        return pw.MemoryImage(f.readAsBytesSync());
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static pw.Widget buildPdfCard(Student s, CardDesign d, {bool isBack = false}) {
+    final tpl = TemplateCatalog.getTemplate(d.templateIndex, d.isHorizontal);
+    final primary = PdfColor.fromInt(d.primaryColor);
+    final accent = PdfColor.fromInt(d.accentColor);
+    final orgTxt = PdfColor.fromInt(d.orgTextColor);
+    final detTxt = PdfColor.fromInt(d.detailsTextColor);
+    final bgTint = PdfColor.fromInt(tpl.bgTint.value);
+    final w = (d.isHorizontal ? 86.0 : 54.0) * PdfPageFormat.mm;
+    final h = (d.isHorizontal ? 54.0 : 86.0) * PdfPageFormat.mm;
+
+    if (isBack) {
+      return pw.Container(
+        width: w,
+        height: h,
+        decoration: pw.BoxDecoration(
+          color: PdfColors.white,
+          border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
+        ),
+        child: pw.Column(
+          children: [
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              color: primary,
+              child: pw.Text(
+                'RULES & INSTRUCTIONS',
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                    color: orgTxt, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Container(height: 2.5, color: accent),
+            pw.Expanded(
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.all(8),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(d.backRules,
+                        style: pw.TextStyle(
+                            fontSize: 6.8, color: detlor) async {
     try {
       final file = File(inputPath);
       final bytes = await file.readAsBytes();
