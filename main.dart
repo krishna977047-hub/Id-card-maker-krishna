@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'import 'import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -49,10 +48,11 @@ Uint8List _photoAutoCorrectWorker(Map<String, dynamic> args) {
       targetH = image.height;
       targetW = (image.height * 3 / 4).round();
     }
-    final cropX = (image.width - targetW) ~/ 2;
-    final cropY = ((image.height - targetH) * 0.35)
-        .round()
-        .clamp(0, image.height - targetH);
+    final int maxCropY = image.height - targetH;
+    final int cropX = (image.width - targetW) ~/ 2;
+    final int cropY =
+        ((maxCropY) * 0.35).round().clamp(0, maxCropY > 0 ? maxCropY : 0).toInt();
+
     image = img_lib.copyCrop(
       image,
       x: cropX,
@@ -224,7 +224,8 @@ class TemplateCatalog {
 
   static CardTemplate getTemplate(int index, bool isHorizontal) {
     final list = isHorizontal ? horizontal100 : vertical100;
-    return list[index.clamp(0, list.length - 1)];
+    final int safeIndex = index.clamp(0, list.length - 1).toInt();
+    return list[safeIndex];
   }
 }
 
@@ -332,6 +333,279 @@ class CardDesign {
     this.orgFontSize = 10.5,
     this.taglineFontSize = 6.2,
     this.detailsFontSize = 7.5,
+    this.detailsYOffset = 3.0,
+    this.showQr = true,
+    this.photoShape = 'rounded',
+    this.logoPath,
+    this.signPath,
+    this.corelDrawOverlayPath,
+    this.applyOverlay = false,
+    this.useSignTransparent = true,
+    this.usePhotoBackgroundChanger = false,
+    this.useAutoPhotoCorrection = true,
+    this.photoBgColor = 0xFFFFFFFF,
+  });
+
+  CardDesign copyWithTemplate(CardTemplate t) => CardDesign(
+        category: category,
+        orgName: orgName,
+        tagline: tagline,
+        orgAddress: orgAddress,
+        emergencyPhone: emergencyPhone,
+        sessionText: sessionText,
+        backRules: backRules,
+        templateIndex: t.id,
+        isHorizontal: t.isHorizontal,
+        primaryColor: t.primary.value,
+        accentColor: t.accent.value,
+        orgTextColor: orgTextColor,
+        detailsTextColor: detailsTextColor,
+        orgFontSize: orgFontSize,
+        taglineFontSize: taglineFontSize,
+        detailsFontSize: detailsFontSize,
+        detailsYOffset: detailsYOffset,
+        showQr: showQr,
+        photoShape: t.defaultPhotoShape,
+        logoPath: logoPath,
+        signPath: signPath,
+        corelDrawOverlayPath: corelDrawOverlayPath,
+        applyOverlay: false,
+        useSignTransparent: useSignTransparent,
+        usePhotoBackgroundChanger: usePhotoBackgroundChanger,
+        useAutoPhotoCorrection: useAutoPhotoCorrection,
+        photoBgColor: photoBgColor,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'category': category,
+        'orgName': orgName,
+        'tagline': tagline,
+        'orgAddress': orgAddress,
+        'emergencyPhone': emergencyPhone,
+        'sessionText': sessionText,
+        'backRules': backRules,
+        'templateIndex': templateIndex,
+        'isHorizontal': isHorizontal,
+        'primaryColor': primaryColor,
+        'accentColor': accentColor,
+        'orgTextColor': orgTextColor,
+        'detailsTextColor': detailsTextColor,
+        'orgFontSize': orgFontSize,
+        'taglineFontSize': taglineFontSize,
+        'detailsFontSize': detailsFontSize,
+        'detailsYOffset': detailsYOffset,
+        'showQr': showQr,
+        'photoShape': photoShape,
+        'logoPath': logoPath,
+        'signPath': signPath,
+        'corelDrawOverlayPath': corelDrawOverlayPath,
+        'applyOverlay': applyOverlay,
+        'useSignTransparent': useSignTransparent,
+        'usePhotoBackgroundChanger': usePhotoBackgroundChanger,
+        'useAutoPhotoCorrection': useAutoPhotoCorrection,
+        'photoBgColor': photoBgColor,
+      };
+
+  factory CardDesign.fromJson(Map<String, dynamic> m) => CardDesign(
+        category: m['category']?.toString() ?? 'School',
+        orgName: m['orgName']?.toString() ?? 'ST. XAVIER PUBLIC SCHOOL',
+        tagline: m['tagline']?.toString() ?? 'Affiliated to CBSE, New Delhi',
+        orgAddress: m['orgAddress']?.toString() ?? 'Jabalpur (M.P.) - 482001',
+        emergencyPhone: m['emergencyPhone']?.toString() ?? '+91 87701 79858',
+        sessionText: m['sessionText']?.toString() ?? 'Session: 2026-2027',
+        backRules: m['backRules']?.toString() ??
+            '1. Wear card daily.\n2. Return if found.',
+        templateIndex:
+            ((m['templateIndex'] ?? 0) as num).clamp(0, 99).toInt(),
+        isHorizontal: (m['isHorizontal'] ?? false) == true,
+        primaryColor: ((m['primaryColor'] ?? 0xFF1E3A8A) as num).toInt(),
+        accentColor: ((m['accentColor'] ?? 0xFFF59E0B) as num).toInt(),
+        orgTextColor: ((m['orgTextColor'] ?? 0xFFFFFFFF) as num).toInt(),
+        detailsTextColor:
+            ((m['detailsTextColor'] ?? 0xFF0F172A) as num).toInt(),
+        orgFontSize: ((m['orgFontSize'] ?? 10.5) as num).toDouble(),
+        taglineFontSize: ((m['taglineFontSize'] ?? 6.2) as num).toDouble(),
+        detailsFontSize: ((m['detailsFontSize'] ?? 7.5) as num).toDouble(),
+        detailsYOffset: ((m['detailsYOffset'] ?? 3.0) as num).toDouble(),
+        showQr: (m['showQr'] ?? true) == true,
+        photoShape: m['photoShape']?.toString() ?? 'rounded',
+        logoPath: m['logoPath']?.toString(),
+        signPath: m['signPath']?.toString(),
+        corelDrawOverlayPath: m['corelDrawOverlayPath']?.toString(),
+        applyOverlay: (m['applyOverlay'] ?? false) == true,
+        useSignTransparent: (m['useSignTransparent'] ?? true) == true,
+        usePhotoBackgroundChanger:
+            (m['usePhotoBackgroundChanger'] ?? false) == true,
+        useAutoPhotoCorrection: (m['useAutoPhotoCorrection'] ?? true) == true,
+        photoBgColor: ((m['photoBgColor'] ?? 0xFFFFFFFF) as num).toInt(),
+      );
+}
+
+// ======================= IMAGE, AUTO-CORRECT & BG UTILITIES =======================
+
+class ImageFxEngine {
+  static Future<String> processAndSaveStudentPhoto({
+    required String inputPath,
+    required String studentId,
+    required bool autoCorrect,
+    required bool removeBg,
+    required int targetBgHexColor,
+  }) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final safeId = studentId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final outPath =
+        '${dir.path}/photo_${safeId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+    try {
+      final rawBytes = await File(inputPath).readAsBytes();
+      if (!autoCorrect && !removeBg) {
+        await File(outPath).writeAsBytes(rawBytes);
+        return outPath;
+      }
+      final processed = await compute(_photoAutoCorrectWorker, {
+        'bytes': rawBytes,
+        'autoCorrect': autoCorrect,
+        'removeBg': removeBg,
+        'bgHex': targetBgHexColor,
+      });
+      await File(outPath).writeAsBytes(processed);
+      return outPath;
+    } catch (_) {
+      final copied = await File(inputPath).copy(outPath);
+      return copied.path;
+    }
+  }
+
+  static Future<String> processSignatureTransparent(String inputPath) async {
+    try {
+      final file = File(inputPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return inputPath;
+
+      final outImage = img_lib.Image(
+        width: image.width,
+        height: image.height,
+        numChannels: 4,
+      );
+
+      for (int y = 0; y < image.height; y++) {
+        for (int x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          final r = pixel.r.toInt();
+          final g = pixel.g.toInt();
+          final b = pixel.b.toInt();
+
+          if (r > 200 && g > 200 && b > 200) {
+            outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 0));
+          } else {
+            outImage.setPixel(x, y, img_lib.ColorRgba8(r, g, b, 255));
+          }
+        }
+      }
+
+      final dir = await getApplicationDocumentsDirectory();
+      final outPath =
+          '${dir.path}/sig_transparent_${DateTime.now().millisecondsSinceEpoch}.png';
+      final outBytes = img_lib.encodePng(outImage);
+      await File(outPath).writeAsBytes(outBytes);
+      return outPath;
+    } catch (_) {
+      return inputPath;
+    }
+  }
+
+  static Future<BrandPalette> extractBrandingAIColors(String logoPath) async {
+    try {
+      final file = File(logoPath);
+      final bytes = await file.readAsBytes();
+      final image = img_lib.decodeImage(bytes);
+      if (image == null) return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
+
+      int rSum = 0;
+      int gSum = 0;
+      int bSum = 0;
+      int count = 0;
+
+      for (int y = 0; y < image.height; y += 4) {
+        for (int x = 0; x < image.width; x += 4) {
+          final pixel = image.getPixel(x, y);
+          final r = pixel.r.toInt();
+          final g = pixel.g.toInt();
+          final b = pixel.b.toInt();
+          if (r > 235 && g > 235 && b > 235) continue;
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          count++;
+        }
+      }
+
+      if (count == 0) return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
+
+      final avgR = (rSum / count).round();
+      final avgG = (gSum / count).round();
+      final avgB = (bSum / count).round();
+
+      final primary = 0xFF000000 | (avgR << 16) | (avgG << 8) | avgB;
+      final accent = 0xFF000000 |
+          ((255 - avgR) << 16) |
+          ((255 - avgG) << 8) |
+          (255 - avgB);
+
+      return BrandPalette(primary, accent);
+    } catch (_) {
+      return const BrandPalette(0xFF1E3A8A, 0xFFF59E0B);
+    }
+  }
+}
+
+// ======================= PDF & HD RENDER ENGINE =======================
+
+class PdfEngine {
+  static pw.MemoryImage? _loadImg(String? path) {
+    if (path == null || path.isEmpty) return null;
+    try {
+      final f = File(path);
+      if (f.existsSync()) {
+        return pw.MemoryImage(f.readAsBytesSync());
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static pw.Widget buildPdfCard(Student s, CardDesign d, {bool isBack = false}) {
+    final tpl = TemplateCatalog.getTemplate(d.templateIndex, d.isHorizontal);
+    final primary = PdfColor.fromInt(d.primaryColor);
+    final accent = PdfColor.fromInt(d.accentColor);
+    final orgTxt = PdfColor.fromInt(d.orgTextColor);
+    final detTxt = PdfColor.fromInt(d.detailsTextColor);
+    final bgTint = PdfColor.fromInt(tpl.bgTint.value);
+    final w = (d.isHorizontal ? 86.0 : 54.0) * PdfPageFormat.mm;
+    final h = (d.isHorizontal ? 54.0 : 86.0) * PdfPageFormat.mm;
+
+    if (isBack) {
+      return pw.Container(
+        width: w,
+        height: h,
+        decoration: pw.BoxDecoration(
+          color: PdfColors.white,
+          border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
+        ),
+        child: pw.Column(
+          children: [
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              color: primary,
+              child: pw.Text(
+                'RULES & INSTRUCTIONS',
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                    color: orgTxt, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            ptailsFontSize = 7.5,
     this.detailsYOffset = 3.0,
     this.showQr = true,
     this.photoShape = 'rounded',
