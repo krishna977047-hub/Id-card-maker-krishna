@@ -64,7 +64,7 @@ jobs:
         run: |
           cd app_build
           flutter pub get
-          TAG="v8.8.${{ github.run_number }}"
+          TAG="v8.9.${{ github.run_number }}"
           flutter build apk --release --dart-define=GITHUB_REPO=${{ github.repository }} --dart-define=BUILD_TAG=$TAG
           cp build/app/outputs/flutter-apk/app-release.apk ../Krishna_ID_Studio_PRO_${TAG}_Android.apk
 
@@ -76,7 +76,7 @@ jobs:
 
   build_windows_pc:
     name: Build Windows PC Software (.exe)
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
       - name: Checkout Repository
@@ -102,8 +102,9 @@ jobs:
         run: |
           Set-Location app_win
           flutter pub get
-          $TAG = "v8.8.${{ github.run_number }}"
+          $TAG = "v8.9.${{ github.run_number }}"
           flutter build windows --release --dart-define=GITHUB_REPO=${{ github.repository }} --dart-define=BUILD_TAG=$TAG
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $relDir = if (Test-Path "build/windows/x64/runner/Release") { "build/windows/x64/runner/Release" } else { "build/windows/runner/Release" }
           Compress-Archive -Path "$relDir/*" -DestinationPath "../Krishna_ID_Studio_PRO_${TAG}_Windows_PC.zip" -Force
 
@@ -128,12 +129,12 @@ jobs:
       - name: Publish GitHub Release (Android APK + Windows PC ZIP)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v8.8.${{ github.run_number }}
-          name: Krishna ID Studio PRO v8.8.${{ github.run_number }} (Android + Windows PC)
+          tag_name: v8.9.${{ github.run_number }}
+          name: Krishna ID Studio PRO v8.9.${{ github.run_number }} (Android + Windows PC)
           body: |
             ### Downloads:
-            - **Android Phone:** `Krishna_ID_Studio_PRO_v8.8.${{ github.run_number }}_Android.apk`
-            - **Windows PC:** `Krishna_ID_Studio_PRO_v8.8.${{ github.run_number }}_Windows_PC.zip` (Extract karein aur `krishna_id_maker.exe` double-click karke chalayein)
+            - **Android Phone:** `Krishna_ID_Studio_PRO_v8.9.${{ github.run_number }}_Android.apk`
+            - **Windows PC:** `Krishna_ID_Studio_PRO_v8.9.${{ github.run_number }}_Windows_PC.zip` (Extract karein aur `krishna_id_maker.exe` double-click karke chalayein)
           files: release_files/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
