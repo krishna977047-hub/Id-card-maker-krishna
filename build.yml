@@ -1,0 +1,139 @@
+name: Build Android APK & Windows PC Software
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_android:
+    name: Build Android Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Create Clean Android Project
+        run: |
+          flutter create --org com.shreekrishna.idmaker --project-name krishna_id_maker app_build
+          cp main.dart app_build/lib/main.dart
+          cp pubspec.yaml app_build/pubspec.yaml
+
+      - name: Configure Android SDK 35, ProGuard, Permissions & Memory
+        run: |
+          cd app_build
+          sed -i 's/compileSdk = .*/compileSdk = 35/g' android/app/build.gradle
+          sed -i 's/compileSdkVersion .*/compileSdkVersion 35/g' android/app/build.gradle
+          sed -i 's/minSdk = .*/minSdk = 23/g' android/app/build.gradle
+          sed -i 's/minSdkVersion .*/minSdkVersion 23/g' android/app/build.gradle
+          sed -i 's/targetSdk = .*/targetSdk = 35/g' android/app/build.gradle
+          sed -i 's/targetSdkVersion .*/targetSdkVersion 35/g' android/app/build.gradle
+          echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" >> android/gradle.properties
+          printf "\n-dontwarn com.google.mlkit.**\n-keep class com.google.mlkit.** { *; }\n" >> android/app/proguard-rules.pro
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>"""
+          s = s.replace("<application", perms + "\n    <application", 1)
+          open(p, "w").write(s)
+          '
+
+      - name: Build Android Release APK
+        run: |
+          cd app_build
+          flutter pub get
+          TAG="v8.8.${{ github.run_number }}"
+          flutter build apk --release --dart-define=GITHUB_REPO=${{ github.repository }} --dart-define=BUILD_TAG=$TAG
+          cp build/app/outputs/flutter-apk/app-release.apk ../Krishna_ID_Studio_PRO_${TAG}_Android.apk
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: Krishna_ID_Studio_PRO_*_Android.apk
+
+  build_windows_pc:
+    name: Build Windows PC Software (.exe)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Create Clean Windows Desktop Project
+        shell: pwsh
+        run: |
+          flutter config --enable-windows-desktop
+          flutter create --platforms=windows --org com.shreekrishna.idmaker --project-name krishna_id_maker app_win
+          Copy-Item -Force main.dart app_win/lib/main.dart
+          Copy-Item -Force pubspec.yaml app_win/pubspec.yaml
+
+      - name: Build Windows Release EXE & Package Portable ZIP
+        shell: pwsh
+        run: |
+          Set-Location app_win
+          flutter pub get
+          $TAG = "v8.8.${{ github.run_number }}"
+          flutter build windows --release --dart-define=GITHUB_REPO=${{ github.repository }} --dart-define=BUILD_TAG=$TAG
+          $relDir = if (Test-Path "build/windows/x64/runner/Release") { "build/windows/x64/runner/Release" } else { "build/windows/runner/Release" }
+          Compress-Archive -Path "$relDir/*" -DestinationPath "../Krishna_ID_Studio_PRO_${TAG}_Windows_PC.zip" -Force
+
+      - name: Upload Windows PC ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-pc-zip
+          path: Krishna_ID_Studio_PRO_*_Windows_PC.zip
+
+  publish_release:
+    name: Publish Android + Windows PC Release
+    needs: [ build_android, build_windows_pc ]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_files
+          merge-multiple: true
+
+      - name: Publish GitHub Release (Android APK + Windows PC ZIP)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v8.8.${{ github.run_number }}
+          name: Krishna ID Studio PRO v8.8.${{ github.run_number }} (Android + Windows PC)
+          body: |
+            ### Downloads:
+            - **Android Phone:** `Krishna_ID_Studio_PRO_v8.8.${{ github.run_number }}_Android.apk`
+            - **Windows PC:** `Krishna_ID_Studio_PRO_v8.8.${{ github.run_number }}_Windows_PC.zip` (Extract karein aur `krishna_id_maker.exe` double-click karke chalayein)
+          files: release_files/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
