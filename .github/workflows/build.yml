@@ -1,4 +1,4 @@
-name: Build CardNova PRO Release
+name: Build CardNova (PRO) Release
 
 on:
   push:
