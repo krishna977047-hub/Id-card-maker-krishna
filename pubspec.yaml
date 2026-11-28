@@ -1,0 +1,36 @@
+name: krishna_id_maker
+description: CardNova PRO - Commercial ID Card Maker (Desktop & Mobile)
+publish_to: 'none'
+version: 10.4.0+104
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  image_picker: ^1.1.2
+  file_picker: ^8.1.4
+  path_provider: ^2.1.5
+  shared_preferences: ^2.3.3
+  share_plus: ^10.1.3
+  archive: ^3.6.1
+  excel: ^4.0.6
+  qr_flutter: ^4.1.0
+  image: ^4.2.0
+  http: ^1.2.2
+  open_filex: ^4.5.0
+  google_fonts: ^6.2.1
+  google_mlkit_text_recognition: ^0.13.1
+  wakelock_plus: ^1.2.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
