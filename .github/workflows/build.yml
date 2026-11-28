@@ -1,9 +1,13 @@
-name: Build CardNova (PRO) Release
+name: Build CardNova -PRO- Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -22,29 +26,41 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.19.x'
           channel: 'stable'
           cache: true
+
+      - name: Setup Flutter Project Structure
+        run: |
+          mkdir -p lib
+          if [ -f "main.dart" ]; then cp main.dart lib/main.dart; fi
+          flutter create --platforms=android --org com.shreekrishnagraphics --project-name krishna_id_maker .
+
+      - name: Set App Name to CardNova PRO & Enable Backup
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="CardNova PRO"/g' android/app/src/main/AndroidManifest.xml
+          if grep -q 'android:allowBackup=' android/app/src/main/AndroidManifest.xml; then
+            sed -i 's/android:allowBackup="[^"]*"/android:allowBackup="true"/g' android/app/src/main/AndroidManifest.xml
+          else
+            sed -i 's/<application/<application android:allowBackup="true"/' android/app/src/main/AndroidManifest.xml
+          fi
 
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Generate Keystore and Sign App Automatically
-        run: |
-          keytool -genkey -v -keystore android/app/cardnova-key.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias ${{ secrets.KEY_ALIAS }} -storepass ${{ secrets.KEYSTORE_PASSWORD }} -keypass ${{ secrets.KEY_PASSWORD }} -dname "CN=CardNova PRO, OU=SKG, O=Shree Krishna Graphics, L=Jabalpur, ST=MP, C=IN"
-          cat <<EOF > android/key.properties
-          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.KEY_PASSWORD }}
-          keyAlias=${{ secrets.KEY_ALIAS }}
-          storeFile=cardnova-key.jks
-          EOF
-
       - name: Build Release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=BUILD_TAG=v10.4-${{ github.run_number }}
 
-      - name: Upload Release to GitHub
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardNova-PRO-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v10.4-${{ github.run_number }}
+          name: CardNova PRO v10.4 (Build ${{ github.run_number }})
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
