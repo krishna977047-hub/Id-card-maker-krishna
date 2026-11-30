@@ -5299,7 +5299,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       const SizedBox(height: 6),
       Wrap(spacing: 7, runSpacing: 7, children: palette.map((c) => InkWell(
         onTap: () { recordUndo(); setState(() => onPick(c)); },
-        child: Container(width: 23, height: 23, decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle, border: Border.all(color: current == c ? Colors.amber : Colors.white38, width: current == c ? 2.5 : 1)),
+        child: Container(width: 23, height: 23, decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle, border: Border.all(color: current == c ? Colors.amber : Colors.white38, width: current == c ? 2.5 : 1)),)
       )).toList()),
     ]);
   }
