@@ -1206,11 +1206,26 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes]) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0]) {
   if (type == 'freehand') {
-    final points = (nodes ?? const <Offset>[]).map((p) => '${(p.dx * 100).toStringAsFixed(2)},${(p.dy * 100).toStringAsFixed(2)}').join(' ');
+    final points = nodes ?? const <Offset>[];
+    String pathData;
+    if (points.length < 3 || smoothing <= 0.001) {
+      pathData = points.map((p) => '${(p.dx * 100).toStringAsFixed(2)},${(p.dy * 100).toStringAsFixed(2)}').toList().asMap().entries.map((e) => '${e.key == 0 ? 'M' : 'L'} ${e.value}').join(' ');
+    } else {
+      final buffer = StringBuffer('M ${(points.first.dx * 100).toStringAsFixed(2)} ${(points.first.dy * 100).toStringAsFixed(2)}');
+      for (int i = 1; i < points.length - 1; i++) {
+        final p = points[i], next = points[i + 1];
+        final endX = p.dx + ((p.dx + next.dx) / 2 - p.dx) * smoothing;
+        final endY = p.dy + ((p.dy + next.dy) / 2 - p.dy) * smoothing;
+        buffer.write(' Q ${(p.dx * 100).toStringAsFixed(2)} ${(p.dy * 100).toStringAsFixed(2)} ${(endX * 100).toStringAsFixed(2)} ${(endY * 100).toStringAsFixed(2)}');
+      }
+      final last = points.last;
+      buffer.write(' L ${(last.dx * 100).toStringAsFixed(2)} ${(last.dy * 100).toStringAsFixed(2)}');
+      pathData = buffer.toString();
+    }
     final strokeHex = '#${(fill & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polyline points="$points" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="$pathData" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
   final bool star = type == 'star';
   final int count = star ? 10 : 6;
@@ -1231,19 +1246,39 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="${points.join(' ')}" fill="$fillHex" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}"/></svg>';
 }
 
+Path _editorFreehandPath(List<Offset> points, double smoothing) {
+  if (points.isEmpty) return Path();
+  final path = Path()..moveTo(points.first.dx, points.first.dy);
+  if (points.length < 3 || smoothing <= 0.001) {
+    for (final point in points.skip(1)) { path.lineTo(point.dx, point.dy); }
+    return path;
+  }
+  for (int i = 1; i < points.length - 1; i++) {
+    final point = points[i], next = points[i + 1];
+    final end = Offset(
+      point.dx + ((point.dx + next.dx) / 2 - point.dx) * smoothing,
+      point.dy + ((point.dy + next.dy) / 2 - point.dy) * smoothing,
+    );
+    path.quadraticBezierTo(point.dx, point.dy, end.dx, end.dy);
+  }
+  path.lineTo(points.last.dx, points.last.dy);
+  return path;
+}
+
 class _EditorShapePainter extends CustomPainter {
   final String type;
   final int fillColor;
   final int strokeColor;
   final double strokeWidth;
   final List<Offset> nodes;
-  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[]]);
+  final double smoothing;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0]);
   @override
   void paint(Canvas canvas, Size size) {
     if (type == 'freehand') {
       if (nodes.isEmpty) return;
-      final path = Path()..moveTo(nodes.first.dx * size.width, nodes.first.dy * size.height);
-      for (final node in nodes.skip(1)) { path.lineTo(node.dx * size.width, node.dy * size.height); }
+      final points = nodes.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
+      final path = _editorFreehandPath(points, smoothing);
       canvas.drawPath(path, Paint()..color = Color(fillColor)..style = PaintingStyle.stroke..strokeWidth = strokeWidth.clamp(0.5, 20)..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
       return;
     }
@@ -1288,6 +1323,7 @@ class CardLayer {
   bool locked;
   String? groupId;
   List<Offset> customNodes;
+  double strokeSmoothing;
 
   CardLayer({
     required this.id,
@@ -1320,6 +1356,7 @@ class CardLayer {
     this.locked = false,
     this.groupId,
     this.customNodes = const <Offset>[],
+    this.strokeSmoothing = 0.0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -1353,6 +1390,7 @@ class CardLayer {
         'locked': locked,
         'groupId': groupId,
         'customNodes': customNodes.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
+        'strokeSmoothing': strokeSmoothing,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1386,6 +1424,7 @@ class CardLayer {
         locked: (m['locked'] ?? false) == true,
         groupId: m['groupId']?.toString(),
         customNodes: (m['customNodes'] is List) ? (m['customNodes'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.5) as num).toDouble().clamp(0.0, 1.0), ((p['y'] ?? 0.5) as num).toDouble().clamp(0.0, 1.0))).toList() : <Offset>[],
+        strokeSmoothing: ((m['strokeSmoothing'] ?? 0.0) as num).clamp(0.0, 1.0).toDouble(),
       );
 }
 
@@ -3219,7 +3258,7 @@ class PdfEngine {
           color: PdfColor.fromInt(l.color),
         );
       } else if (l.type == 'freehand') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg('freehand', l.color, l.color, l.borderWidth * sx, l.customNodes)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg('freehand', l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes)));
       } else if (l.type == 'image') {
@@ -4368,7 +4407,7 @@ class LiveIdCardView extends StatelessWidget {
           color: Color(l.color),
         );
       } else if (l.type == 'freehand') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter('freehand', l.color, l.color, l.borderWidth, l.customNodes)));
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter('freehand', l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = SizedBox(
           width: l.width,
@@ -5410,6 +5449,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   bool showRulers = true;
   bool smartGuides = true;
   bool freehandMode = false;
+  double brushSmoothing = 0.35;
   final List<Offset> freehandDraft = <Offset>[];
   List<double> smartVerticalGuides = <double>[];
   List<double> smartHorizontalGuides = <double>[];
@@ -5511,7 +5551,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     final height = math.max(1.0, maxY - minY).toDouble();
     final normalized = points.map((p) => Offset(((p.dx - minX) / width).clamp(0.0, 1.0).toDouble(), ((p.dy - minY) / height).clamp(0.0, 1.0).toDouble())).toList();
     final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
-    final layer = CardLayer(id: id, type: 'freehand', isBack: showBack, x: minX, y: minY, width: width, height: height, color: design.accentColor, borderWidth: 2.0, customNodes: normalized);
+    final layer = CardLayer(id: id, type: 'freehand', isBack: showBack, x: minX, y: minY, width: width, height: height, color: design.accentColor, borderWidth: 2.0, customNodes: normalized, strokeSmoothing: brushSmoothing);
     setState(() { design.layers.add(layer); selectedId = id; selectedIds..clear()..add(id); });
   }
 
@@ -5824,7 +5864,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         if (l.type == 'freehand') ...[
           const SizedBox(height: 8),
           slider('Brush width', l.borderWidth, 0.5, 12, (v) => setState(() => l.borderWidth = v)),
-          const Text('Freehand vector stroke • rounded joins and caps', style: TextStyle(fontSize: 10, color: Colors.white54)),
+          slider('Stroke smoothing', l.strokeSmoothing, 0.0, 1.0, (v) => setState(() => l.strokeSmoothing = v)),
+          const Text('Brush color is controlled by Fill / Text color below. Smoothing is saved with the vector stroke and used in PDF export.', style: TextStyle(fontSize: 10, color: Colors.white54)),
         ],
         if (l.type == 'image') ...[
           const SizedBox(height: 8),
@@ -6144,7 +6185,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                       onPanStart: (d) => beginFreehand(d.localPosition, scale),
                       onPanUpdate: (d) => updateFreehand(d.localPosition, scale),
                       onPanEnd: (_) => finishFreehand(baseW, baseH),
-                      child: CustomPaint(painter: _FreehandPreviewPainter(freehandDraft, scale)))),
+                      child: CustomPaint(painter: _FreehandPreviewPainter(freehandDraft, scale, brushSmoothing)))),
                   if (showGrid)
                     IgnorePointer(child: CustomPaint(size: Size(baseW * scale, displayH), painter: _EditorGridPainter(baseW, baseH))),
                   if (smartGuides && (smartVerticalGuides.isNotEmpty || smartHorizontalGuides.isNotEmpty))
@@ -6172,16 +6213,17 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
 class _FreehandPreviewPainter extends CustomPainter {
   final List<Offset> points;
   final double scale;
-  const _FreehandPreviewPainter(this.points, this.scale);
+  final double smoothing;
+  const _FreehandPreviewPainter(this.points, this.scale, this.smoothing);
   @override
   void paint(Canvas canvas, Size size) {
     if (points.isEmpty) return;
-    final path = Path()..moveTo(points.first.dx * scale, points.first.dy * scale);
-    for (final point in points.skip(1)) { path.lineTo(point.dx * scale, point.dy * scale); }
+    final scaled = points.map((p) => Offset(p.dx * scale, p.dy * scale)).toList();
+    final path = _editorFreehandPath(scaled, smoothing);
     canvas.drawPath(path, Paint()..color = const Color(0xFFFFC107)..style = PaintingStyle.stroke..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
   }
   @override
-  bool shouldRepaint(covariant _FreehandPreviewPainter old) => points.length != old.points.length || points.toString() != old.points.toString() || scale != old.scale;
+  bool shouldRepaint(covariant _FreehandPreviewPainter old) => points.length != old.points.length || points.toString() != old.points.toString() || scale != old.scale || smoothing != old.smoothing;
 }
 
 class _EditorRulerPainter extends CustomPainter {
