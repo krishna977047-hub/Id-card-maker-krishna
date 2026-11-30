@@ -6384,7 +6384,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
               final boundsW = math.max(1.0, right - left), boundsH = math.max(1.0, bottom - top);
               final availableW = math.max(120.0, _canvasViewportSize.width - 72.0);
               final availableH = math.max(160.0, _canvasViewportSize.height - 100.0);
-              final nextZoom = math.min(2.0, math.max(0.5, math.min(availableW / (baseW * boundsW / baseW), availableH / (baseH * boundsH / baseH)) * 0.82)).toDouble();
+              final selectionScale = math.min(math.max(180.0, _canvasViewportSize.height - 36.0), 610.0) / baseH;
+              final nextZoom = math.min(2.0, math.max(0.5, math.min(availableW / (boundsW * selectionScale), availableH / (boundsH * selectionScale)) * 0.82)).toDouble();
               setState(() => canvasZoom = nextZoom);
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
@@ -6409,7 +6410,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           Expanded(child: LayoutBuilder(builder: (context, c) {
             _canvasViewportSize = Size(c.maxWidth, c.maxHeight);
             final fitHeight = math.min(math.max(180.0, c.maxHeight - 36), 610.0).toDouble();
-            _fitPageZoom = math.min(1.0, math.min(math.max(180.0, c.maxHeight - 100.0) / 610.0, math.max(120.0, c.maxWidth - 100.0) / (baseW * (610.0 / baseH)))).clamp(0.5, 1.0).toDouble();
+            _fitPageZoom = math.min(1.0, math.min(math.max(180.0, c.maxHeight - 100.0) / fitHeight, math.max(120.0, c.maxWidth - 100.0) / (baseW * (fitHeight / baseH)))).clamp(0.5, 1.0).toDouble();
             final displayH = fitHeight * canvasZoom;
             final scale = displayH / baseH;
             final canvasWidth = baseW * scale;
