@@ -1366,6 +1366,7 @@ class _EditorShapePainter extends CustomPainter {
 
 class CardLayer {
   String id;
+  String layerName;
   String type; // 'text', 'rect', 'circle', 'line', 'image', 'polygon', 'star', 'freehand', 'bezier'
   bool isBack;
   double x;
@@ -1420,6 +1421,7 @@ class CardLayer {
 
   CardLayer({
     required this.id,
+    this.layerName = '',
     required this.type,
     this.isBack = false,
     this.x = 40.0,
@@ -1475,6 +1477,7 @@ class CardLayer {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'layerName': layerName,
         'type': type,
         'isBack': isBack,
         'x': x,
@@ -1530,6 +1533,7 @@ class CardLayer {
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
         id: m['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+        layerName: m['layerName']?.toString() ?? '',
         type: m['type']?.toString() ?? 'text',
         isBack: (m['isBack'] ?? false) == true,
         x: ((m['x'] ?? 40.0) as num).toDouble(),
@@ -6082,13 +6086,81 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     });
   }
 
+  Set<String> _currentLayerSelectionIds() {
+    return selectedIds.isNotEmpty
+        ? selectedIds.toSet()
+        : (selectedId == null ? <String>{} : <String>{selectedId!});
+  }
+
   void reorderLayer(int direction) {
-    final i = design.layers.indexWhere((e) => e.id == selectedId);
-    if (i < 0) return;
-    final n = (i + direction).clamp(0, design.layers.length - 1).toInt();
-    if (i == n) return;
+    final ids = _currentLayerSelectionIds();
+    if (ids.isEmpty || direction == 0) return;
+    final next = List<CardLayer>.from(design.layers);
+    bool changed = false;
+    if (direction > 0) {
+      for (int i = next.length - 2; i >= 0; i--) {
+        if (ids.contains(next[i].id) && !ids.contains(next[i + 1].id)) {
+          final item = next.removeAt(i);
+          next.insert(i + 1, item);
+          changed = true;
+        }
+      }
+    } else {
+      for (int i = 1; i < next.length; i++) {
+        if (ids.contains(next[i].id) && !ids.contains(next[i - 1].id)) {
+          final item = next.removeAt(i);
+          next.insert(i - 1, item);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
     recordUndo();
-    setState(() { final item = design.layers.removeAt(i); design.layers.insert(n, item); });
+    setState(() { design.layers..clear()..addAll(next); });
+  }
+
+  void reorderSelectionToEdge({required bool front}) {
+    final ids = _currentLayerSelectionIds();
+    if (ids.isEmpty) return;
+    final selected = design.layers.where((x) => ids.contains(x.id)).toList();
+    if (selected.isEmpty) return;
+    final remaining = design.layers.where((x) => !ids.contains(x.id)).toList();
+    final next = front ? <CardLayer>[...remaining, ...selected] : <CardLayer>[...selected, ...remaining];
+    final beforeIds = design.layers.map((x) => x.id).join('|');
+    if (next.map((x) => x.id).join('|') == beforeIds) return;
+    recordUndo();
+    setState(() { design.layers..clear()..addAll(next); });
+  }
+
+  Future<void> renameLayer(CardLayer layer) async {
+    final controller = TextEditingController(
+      text: layer.layerName.trim().isNotEmpty
+          ? layer.layerName
+          : (layer.type == 'text' && layer.text.trim().isNotEmpty
+              ? layer.text
+              : layer.type[0].toUpperCase() + layer.type.substring(1)),
+    );
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename layer'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 48,
+          decoration: const InputDecoration(labelText: 'Layer name'),
+          onSubmitted: (value) => Navigator.pop(ctx, value.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    recordUndo();
+    setState(() => layer.layerName = name.trim());
   }
 
   Widget tool(IconData icon, String label, VoidCallback action) => Padding(
@@ -6313,8 +6385,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           OutlinedButton.icon(onPressed: duplicateLayer, icon: const Icon(Icons.copy, size: 14), label: const Text('Duplicate')),
           OutlinedButton.icon(onPressed: () => reflectSelection(horizontal: true), icon: const Icon(Icons.flip, size: 14), label: const Text('Reflect H')),
           OutlinedButton.icon(onPressed: () => reflectSelection(horizontal: false), icon: const Icon(Icons.flip, size: 14), label: const Text('Reflect V')),
-          OutlinedButton.icon(onPressed: () => reorderLayer(1), icon: const Icon(Icons.flip_to_front, size: 14), label: const Text('Forward')),
-          OutlinedButton.icon(onPressed: () => reorderLayer(-1), icon: const Icon(Icons.flip_to_back, size: 14), label: const Text('Backward')),
+          OutlinedButton.icon(onPressed: () => reorderLayer(1), icon: const Icon(Icons.arrow_upward, size: 14), label: const Text('Forward')),
+          OutlinedButton.icon(onPressed: () => reorderLayer(-1), icon: const Icon(Icons.arrow_downward, size: 14), label: const Text('Backward')),
+          OutlinedButton.icon(onPressed: () => reorderSelectionToEdge(front: true), icon: const Icon(Icons.vertical_align_top, size: 14), label: const Text('To Front')),
+          OutlinedButton.icon(onPressed: () => reorderSelectionToEdge(front: false), icon: const Icon(Icons.vertical_align_bottom, size: 14), label: const Text('To Back')),
           OutlinedButton.icon(onPressed: () => changeLayer((x) => x.isBack = !x.isBack), icon: const Icon(Icons.swap_horiz, size: 14), label: const Text('Move side')),
           OutlinedButton.icon(onPressed: deleteLayer, icon: const Icon(Icons.delete_outline, size: 14), label: const Text('Delete')),
         ]),
@@ -6326,9 +6400,12 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       ...design.layers.where((x) => x.isBack == showBack).toList().reversed.map((x) => Card(
         color: x.id == selectedId ? const Color(0xFF263B66) : const Color(0xFF1E293B),
         child: ListTile(dense: true, leading: Icon(x.type == 'text' ? Icons.title : x.type == 'image' ? Icons.image : x.type == 'circle' ? Icons.circle_outlined : x.type == 'polygon' ? Icons.hexagon_outlined : x.type == 'star' ? Icons.star_outline : x.type == 'line' ? Icons.horizontal_rule : Icons.crop_square, size: 18),
-          title: Text(x.type == 'text' ? x.text : x.type.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+          title: Text(x.layerName.trim().isNotEmpty ? x.layerName : (x.type == 'text' ? x.text : x.type.toUpperCase()), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+          subtitle: Text(x.type.toUpperCase(), style: const TextStyle(fontSize: 9, color: Colors.white54)),
           onTap: () => selectLayer(x.id),
-          trailing: SizedBox(width: 76, child: Row(mainAxisSize: MainAxisSize.min, children: [
+          onLongPress: () => renameLayer(x),
+          trailing: SizedBox(width: 112, child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: 'Rename layer', visualDensity: VisualDensity.compact, onPressed: () => renameLayer(x), icon: const Icon(Icons.drive_file_rename_outline, size: 16)),
             IconButton(tooltip: x.visible ? 'Hide layer' : 'Show layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.visible = !x.visible); }, icon: Icon(x.visible ? Icons.visibility : Icons.visibility_off, size: 16)),
             IconButton(tooltip: x.locked ? 'Unlock layer' : 'Lock layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.locked = !x.locked); }, icon: Icon(x.locked ? Icons.lock : Icons.lock_open, size: 16)),
           ])),
