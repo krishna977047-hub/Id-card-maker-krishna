@@ -5191,7 +5191,68 @@ class _MainShellState extends State<MainShell> {
     return file?.path;
   }
 
+  Future<void> _openUpdateSettingsDialog() async {
+    final prefs = await SharedPreferences.getInstance();
+    bool autoUpdate = prefs.getBool('krishna_auto_update_v1') ?? true;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.system_update_alt, color: Colors.amber),
+              SizedBox(width: 8),
+              Text('App Update Settings'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Automatic update check'),
+                subtitle: const Text(
+                  'App khulte hi naya version check karegi aur available hone par update ka prompt degi.',
+                ),
+                value: autoUpdate,
+                onChanged: (value) async {
+                  setDialogState(() => autoUpdate = value);
+                  await prefs.setBool('krishna_auto_update_v1', value);
+                },
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Android par install se pehle confirmation dena hoga. Windows par update package download karke existing app folder mein apply karna hoga.',
+                style: TextStyle(fontSize: 12, color: Colors.white70),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _checkForUpdate(manual: true);
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Check Now'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _checkForUpdate({bool manual = false}) async {
+    final updatePrefs = await SharedPreferences.getInstance();
+    final autoUpdateEnabled =
+        updatePrefs.getBool('krishna_auto_update_v1') ?? true;
+    if (!manual && !autoUpdateEnabled) return;
     if (kGithubRepo.isEmpty) {
       if (manual) _toast('Auto-update active hoga next GitHub build ke baad.');
       return;
@@ -9344,9 +9405,9 @@ class _MainShellState extends State<MainShell> {
                 onPressed: _openSavedSchoolsSheet,
               ),
               IconButton(
-                tooltip: 'Check App Update',
+                tooltip: 'App Update Settings',
                 icon: const Icon(Icons.system_update_alt, color: Colors.amber),
-                onPressed: () => _checkForUpdate(manual: true),
+                onPressed: _openUpdateSettingsDialog,
               ),
               Padding(
                 padding: const EdgeInsets.only(right: 10),
