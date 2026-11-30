@@ -5650,6 +5650,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   List<double> smartHorizontalGuides = <double>[];
   double canvasZoom = 1.0;
   bool handPanMode = false;
+  final ScrollController _canvasHorizontalController = ScrollController();
+  final ScrollController _canvasVerticalController = ScrollController();
+  double _fitPageZoom = 1.0;
+  Size _canvasViewportSize = Size.zero;
   final List<Map<String, dynamic>> undoStack = [];
   final List<Map<String, dynamic>> redoStack = [];
 
@@ -5657,6 +5661,13 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   void initState() {
     super.initState();
     design = CardDesign.fromJson(Map<String, dynamic>.from(widget.initialDesign.toJson()));
+  }
+
+  @override
+  void dispose() {
+    _canvasHorizontalController.dispose();
+    _canvasVerticalController.dispose();
+    super.dispose();
   }
 
   Map<String, dynamic> snapshot() => jsonDecode(jsonEncode(design.toJson())) as Map<String, dynamic>;
@@ -6363,7 +6374,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             IconButton(tooltip: 'Toggle rulers', onPressed: () => setState(() => showRulers = !showRulers), icon: Icon(Icons.straighten, color: showRulers ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Smart guides and alignment snap', onPressed: () => setState(() { smartGuides = !smartGuides; smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }), icon: Icon(Icons.align_horizontal_center, color: smartGuides ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Snap to grid', onPressed: () => setState(() => snapToGrid = !snapToGrid), icon: Icon(Icons.grid_4x4, color: snapToGrid ? Colors.amber : Colors.white54)),
-            IconButton(tooltip: 'Fit page', onPressed: () => setState(() => canvasZoom = 1.0), icon: const Icon(Icons.fit_screen, size: 17)),
+            IconButton(tooltip: 'Fit page', onPressed: () { setState(() => canvasZoom = _fitPageZoom); WidgetsBinding.instance.addPostFrameCallback((_) { if (_canvasHorizontalController.hasClients) _canvasHorizontalController.jumpTo(0); if (_canvasVerticalController.hasClients) _canvasVerticalController.jumpTo(0); }); }, icon: const Icon(Icons.fit_screen, size: 17)),
             IconButton(tooltip: 'Zoom to selection', onPressed: () {
               final targets = design.layers.where((x) => (selectedIds.contains(x.id) || x.id == selectedId) && x.isBack == showBack).toList();
               if (targets.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select one or more objects first.'))); return; }
@@ -6371,7 +6382,22 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
               var right = targets.first.x + targets.first.width, bottom = targets.first.y + targets.first.height;
               for (final item in targets.skip(1)) { left = math.min(left, item.x).toDouble(); top = math.min(top, item.y).toDouble(); right = math.max(right, item.x + item.width).toDouble(); bottom = math.max(bottom, item.y + item.height).toDouble(); }
               final boundsW = math.max(1.0, right - left), boundsH = math.max(1.0, bottom - top);
-              setState(() => canvasZoom = math.min(2.0, math.max(0.5, math.min(300.0 / boundsW, 500.0 / boundsH) * 0.8)).toDouble());
+              final availableW = math.max(120.0, _canvasViewportSize.width - 72.0);
+              final availableH = math.max(160.0, _canvasViewportSize.height - 100.0);
+              final nextZoom = math.min(2.0, math.max(0.5, math.min(availableW / (baseW * boundsW / baseW), availableH / (baseH * boundsH / baseH)) * 0.82)).toDouble();
+              setState(() => canvasZoom = nextZoom);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                final centerX = (left + right) / 2.0;
+                final centerY = (top + bottom) / 2.0;
+                final scaleNow = (math.min(math.max(180.0, _canvasViewportSize.height - 36.0), 610.0) * canvasZoom) / baseH;
+                final contentCenterX = math.max(_canvasViewportSize.width, baseW * scaleNow + 56.0) / 2.0;
+                final contentCenterY = math.max(_canvasViewportSize.height, (math.min(math.max(180.0, _canvasViewportSize.height - 36.0), 610.0) * canvasZoom) + 72.0) / 2.0;
+                final targetX = (contentCenterX + (centerX - baseW / 2.0) * scaleNow - _canvasViewportSize.width / 2.0).clamp(0.0, _canvasHorizontalController.hasClients ? _canvasHorizontalController.position.maxScrollExtent : 0.0).toDouble();
+                final targetY = (contentCenterY + (centerY - baseH / 2.0) * scaleNow - _canvasViewportSize.height / 2.0).clamp(0.0, _canvasVerticalController.hasClients ? _canvasVerticalController.position.maxScrollExtent : 0.0).toDouble();
+                if (_canvasHorizontalController.hasClients) _canvasHorizontalController.animateTo(targetX, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+                if (_canvasVerticalController.hasClients) _canvasVerticalController.animateTo(targetY, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+              });
             }, icon: const Icon(Icons.center_focus_strong, size: 17)),
             IconButton(tooltip: 'Zoom out', onPressed: () => setState(() => canvasZoom = (canvasZoom - 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_out, size: 18)),
             Text('${(canvasZoom * 100).round()}%', style: const TextStyle(fontSize: 10, color: Colors.white70)),
@@ -6381,16 +6407,20 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             Text(design.layers.length.toString() + ' objects • ' + selectedIds.length.toString() + ' selected', style: const TextStyle(fontSize: 11, color: Colors.white60)),
           ])),
           Expanded(child: LayoutBuilder(builder: (context, c) {
+            _canvasViewportSize = Size(c.maxWidth, c.maxHeight);
             final fitHeight = math.min(math.max(180.0, c.maxHeight - 36), 610.0).toDouble();
+            _fitPageZoom = math.min(1.0, math.min(math.max(180.0, c.maxHeight - 100.0) / 610.0, math.max(120.0, c.maxWidth - 100.0) / (baseW * (610.0 / baseH)))).clamp(0.5, 1.0).toDouble();
             final displayH = fitHeight * canvasZoom;
             final scale = displayH / baseH;
             final canvasWidth = baseW * scale;
             final viewportWidth = math.max(c.maxWidth, canvasWidth + 56).toDouble();
             final viewportHeight = math.max(c.maxHeight, displayH + 72).toDouble();
             return SingleChildScrollView(
+              controller: _canvasHorizontalController,
               scrollDirection: Axis.horizontal,
               child: SizedBox(width: viewportWidth, height: viewportHeight,
                 child: SingleChildScrollView(
+                  controller: _canvasVerticalController,
                   scrollDirection: Axis.vertical,
                   child: SizedBox(width: viewportWidth, height: viewportHeight,
                     child: Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
