@@ -8165,6 +8165,7 @@ class _MainShellState extends State<MainShell> {
         : fileName.trim();
     final String baseLower = base.toLowerCase();
     final String baseAlphaNum = _cleanKey(base);
+    final String baseCrossScript = _crossScriptPhotoKey(base);
     final String baseDigits =
         base.replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0+'), '');
 
@@ -8200,10 +8201,14 @@ class _MainShellState extends State<MainShell> {
     for (final s in _students) {
       if (usedStudentIds.contains(s.id)) continue;
       final nClean = _cleanKey(s.name);
+      final nCrossScript = _crossScriptPhotoKey(s.name);
       if (nClean.isEmpty) continue;
       if (baseAlphaNum == nClean ||
           (nClean.length >= 4 && baseAlphaNum.contains(nClean)) ||
-          (baseAlphaNum.length >= 4 && nClean.contains(baseAlphaNum))) {
+          (baseAlphaNum.length >= 4 && nClean.contains(baseAlphaNum)) ||
+          (baseCrossScript.length >= 4 && baseCrossScript == nCrossScript) ||
+          (baseCrossScript.length >= 5 && nCrossScript.length >= 5 &&
+              (baseCrossScript.contains(nCrossScript) || nCrossScript.contains(baseCrossScript)))) {
         return s;
       }
     }
@@ -8360,6 +8365,54 @@ class _MainShellState extends State<MainShell> {
       try { await WakelockPlus.disable(); } catch (_) {}
     }
   }
+
+  // Hindi/English matching helpers: transliterate Devanagari names so
+  // English photo filenames (e.g. Rahul_Sharma.jpg) can match Hindi Excel names.
+  String _toRomanHindi(String input) {
+    const consonants = <String, String>{
+      'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny',
+      'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+      'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v',
+      'श':'sh','ष':'sh','स':'s','ह':'h','क़':'q','ख़':'kh','ग़':'g','ज़':'z','ड़':'r','ढ़':'rh','फ़':'f',
+    };
+    const vowels = <String, String>{
+      'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au',
+      'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au',
+    };
+    final runes = input.toLowerCase().runes.map(String.fromCharCode).toList();
+    final out = StringBuffer();
+    for (int i=0; i<runes.length; i++) {
+      final ch=runes[i];
+      if (consonants.containsKey(ch)) {
+        out.write(consonants[ch]);
+        if (i+1<runes.length && runes[i+1]=='्') { i++; }
+        else if (i+1<runes.length && vowels.containsKey(runes[i+1]) && runes[i+1].codeUnitAt(0)>=0x093E) {
+          out.write(vowels[runes[++i]]);
+        } else if (i+1>=runes.length || runes[i+1]!='़') {
+          out.write('a');
+        }
+      } else if (vowels.containsKey(ch)) {
+        out.write(vowels[ch]);
+      } else if (ch=='ं' || ch=='ँ' || ch=='ः') {
+        out.write('n');
+      } else if (RegExp(r'[a-z0-9]').hasMatch(ch)) {
+        out.write(ch);
+      } else if (ch.trim().isEmpty) {
+        out.write(' ');
+      }
+    }
+    return out.toString();
+  }
+
+  String _crossScriptPhotoKey(String value) {
+    final roman = _toRomanHindi(value);
+    // Remove vowels as a tolerant fallback for spellings such as Rahul/Raahul.
+    return roman.replaceAll(RegExp(r'[^a-z0-9]'), '')
+        .replaceAll(RegExp(r'[aeiou]'), '');
+  }
+
+  bool _hasAnyHeader(String header, List<String> words) =>
+      words.any((word) => header.contains(word));
 
   String _readExcelCell(xl.Data? cell) {
     final v = cell?.value;
@@ -8984,7 +9037,7 @@ class _MainShellState extends State<MainShell> {
       int iRoll = 0, iName = 1, iClass = 2, iFather = 3, iDob = 4, iMob = 5, iBlood = 6, iAddr = 7, iPin = 8, iBack = -1;
       if (sheet.rows.isNotEmpty) {
         final headerRow = sheet.rows.first;
-        final headers = List.generate(headerRow.length, (c) => _readExcelCell(headerRow[c]).toLowerCase());
+        final headers = List.generate(headerRow.length, (c) => _readExcelCell(headerRow[c]).toLowerCase().trim());
         int findCol(List<String> keys, int fallback) {
           for (int c = 0; c < headers.length; c++) {
             final h = headers[c];
@@ -8994,19 +9047,20 @@ class _MainShellState extends State<MainShell> {
           }
           return fallback;
         }
-        final hasHeader = headers.any((h) => h.contains('name') || h.contains('roll') || h.contains('id'));
+        final hasHeader = headers.any((h) =>
+            _hasAnyHeader(h, ['name','roll','id','नाम','विद्यार्थी','छात्र','अनुक्रमांक','रोल','क्रमांक']));
         if (hasHeader) {
-          iName = findCol(['student name', 'employee name', 'member name', 'name'], 0);
-          iRoll = findCol(['roll', 'id', 'enroll', 'reg', 'pass', 'mem', 'sr', 's.no'], -1);
+          iName = findCol(['student name', 'employee name', 'member name', 'name', 'नाम','विद्यार्थी','छात्र का नाम','कर्मचारी का नाम'], 0);
+          iRoll = findCol(['roll', 'id', 'enroll', 'reg', 'pass', 'mem', 'sr', 's.no','रोल','अनुक्रमांक','क्रमांक','प्रवेश क्रमांक','आईडी'], -1);
           if (iRoll == iName) iRoll = -1;
-          iClass = findCol(['class', 'course', 'batch', 'desig', 'post', 'role', 'purpose'], -1);
-          iFather = findCol(['father', 'parent', 'guardian', 'dept', 'department', 'bureau', 'branch', 'host'], -1);
-          iDob = findCol(['dob', 'birth', 'joining', 'valid', 'date'], -1);
-          iMob = findCol(['mobile', 'phone', 'contact', 'whatsapp', 'cell'], -1);
-          iBlood = findCol(['blood', 'b.g', 'bg'], -1);
-          iAddr = findCol(['address', 'addr', 'city', 'location', 'village', 'colony'], -1);
-          iPin = findCol(['pin', 'zip', 'postal'], -1);
-          iBack = findCol(['back', 'rule', 'note', 'instruction'], -1);
+          iClass = findCol(['class', 'course', 'batch', 'desig', 'post', 'role', 'purpose','कक्षा','वर्ग','कोर्स','पद'], -1);
+          iFather = findCol(['father', 'parent', 'guardian', 'dept', 'department', 'bureau', 'branch', 'host','पिता','पिताजी','अभिभावक','माता','विभाग'], -1);
+          iDob = findCol(['dob', 'birth', 'joining', 'valid', 'date','जन्म','जन्मतिथि','जन्म दिनांक','दिनांक','तिथि'], -1);
+          iMob = findCol(['mobile', 'phone', 'contact', 'whatsapp', 'cell','मोबाइल','फोन','संपर्क','दूरभाष'], -1);
+          iBlood = findCol(['blood', 'b.g', 'bg','रक्त','ब्लड ग्रुप'], -1);
+          iAddr = findCol(['address', 'addr', 'city', 'location', 'village', 'colony','पता','निवास','गांव','ग्राम','शहर'], -1);
+          iPin = findCol(['pin', 'zip', 'postal','पिन','पिनकोड','डाक कोड'], -1);
+          iBack = findCol(['back', 'rule', 'note', 'instruction','नोट','टिप्पणी','निर्देश'], -1);
         }
       }
 
