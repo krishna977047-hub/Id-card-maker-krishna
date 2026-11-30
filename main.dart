@@ -5200,6 +5200,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   bool showBack = false;
   bool showGrid = true;
   bool snapToGrid = false;
+  bool showRulers = true;
+  bool smartGuides = true;
+  List<double> smartVerticalGuides = <double>[];
+  List<double> smartHorizontalGuides = <double>[];
   double canvasZoom = 1.0;
   final List<Map<String, dynamic>> undoStack = [];
   final List<Map<String, dynamic>> redoStack = [];
@@ -5632,6 +5636,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             Text(horizontal ? 'HORIZONTAL ID CARD' : 'VERTICAL ID CARD', style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.bold)),
             const Spacer(),
             IconButton(tooltip: 'Toggle grid', onPressed: () => setState(() => showGrid = !showGrid), icon: Icon(Icons.grid_on, color: showGrid ? Colors.amber : Colors.white54)),
+            IconButton(tooltip: 'Toggle rulers', onPressed: () => setState(() => showRulers = !showRulers), icon: Icon(Icons.straighten, color: showRulers ? Colors.amber : Colors.white54)),
+            IconButton(tooltip: 'Smart guides and alignment snap', onPressed: () => setState(() { smartGuides = !smartGuides; smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }), icon: Icon(Icons.align_horizontal_center, color: smartGuides ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Snap to grid', onPressed: () => setState(() => snapToGrid = !snapToGrid), icon: Icon(Icons.grid_4x4, color: snapToGrid ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Zoom out', onPressed: () => setState(() => canvasZoom = (canvasZoom - 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_out, size: 18)),
             Text('${(canvasZoom * 100).round()}%', style: const TextStyle(fontSize: 10, color: Colors.white70)),
@@ -5656,7 +5662,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                   child: SizedBox(width: viewportWidth, height: viewportHeight,
                     child: Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(width: baseW * scale, height: displayH, child: Stack(children: [
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (showRulers) SizedBox(width: baseW * scale, height: 18, child: CustomPaint(painter: _EditorRulerPainter(baseW))),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (showRulers) SizedBox(width: 18, height: displayH, child: CustomPaint(painter: _EditorRulerPainter(baseH, vertical: true))),
+                    SizedBox(width: baseW * scale, height: displayH, child: Stack(children: [
                   LiveIdCardView(
                   student: widget.sampleStudent, design: design, showBack: showBack, selectedLayerId: selectedId, selectedLayerIds: selectedIds,
                   onSelectLayer: selectLayer,
@@ -5673,6 +5683,21 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                         var nx = layer.x + dx / scale;
                         var ny = layer.y + dy / scale;
                         if (snapToGrid) { nx = (nx / 5).round() * 5.0; ny = (ny / 5).round() * 5.0; }
+                        if (smartGuides && movingId == id) {
+                          double bestDx = 5.0, bestDy = 5.0;
+                          double? guideX, guideY;
+                          final movingSet = movingIds.toSet();
+                          for (final peer in design.layers.where((p) => p.visible && p.isBack == showBack && !movingSet.contains(p.id))) {
+                            final peerXs = <double>[peer.x, peer.x + peer.width / 2, peer.x + peer.width];
+                            final peerYs = <double>[peer.y, peer.y + peer.height / 2, peer.y + peer.height];
+                            final ownXs = <double>[nx, nx + layer.width / 2, nx + layer.width];
+                            final ownYs = <double>[ny, ny + layer.height / 2, ny + layer.height];
+                            for (final own in ownXs) { for (final target in peerXs) { final delta = target - own; if (delta.abs() < bestDx) { bestDx = delta.abs(); nx += delta; guideX = target; } } }
+                            for (final own in ownYs) { for (final target in peerYs) { final delta = target - own; if (delta.abs() < bestDy) { bestDy = delta.abs(); ny += delta; guideY = target; } } }
+                          }
+                          smartVerticalGuides = guideX == null ? <double>[] : <double>[guideX];
+                          smartHorizontalGuides = guideY == null ? <double>[] : <double>[guideY];
+                        } else { smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }
                         layer.x = nx.clamp(0.0, baseW).toDouble();
                         layer.y = ny.clamp(0.0, baseH).toDouble();
                       }
@@ -5690,7 +5715,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                 ),
                   if (showGrid)
                     IgnorePointer(child: CustomPaint(size: Size(baseW * scale, displayH), painter: _EditorGridPainter(baseW, baseH))),
+                  if (smartGuides && (smartVerticalGuides.isNotEmpty || smartHorizontalGuides.isNotEmpty))
+                    IgnorePointer(child: CustomPaint(size: Size(baseW * scale, displayH), painter: _EditorSmartGuidePainter(baseW, baseH, smartVerticalGuides, smartHorizontalGuides))),
                 ])),
+                  ]),
+                ]),
                 const SizedBox(height: 8),
                 const Text('Drag objects to move • Select an object to edit properties', style: TextStyle(fontSize: 10, color: Colors.white54)),
               ]),
@@ -5705,6 +5734,54 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     ),
     );
   }
+}
+
+
+class _EditorRulerPainter extends CustomPainter {
+  final double logicalLength;
+  final bool vertical;
+  _EditorRulerPainter(this.logicalLength, {this.vertical = false});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bg = Paint()..color = const Color(0xFF202B3D);
+    canvas.drawRect(Offset.zero & size, bg);
+    final tick = Paint()..color = const Color(0xFF94A3B8)..strokeWidth = 0.7;
+    final scale = (vertical ? size.height : size.width) / logicalLength;
+    for (int value = 0; value <= logicalLength; value += 10) {
+      final major = value % 20 == 0;
+      final p = value * scale;
+      if (vertical) {
+        canvas.drawLine(Offset(size.width - (major ? 8 : 4), p), Offset(size.width, p), tick);
+        if (major) {
+          final tp = TextPainter(text: TextSpan(text: '$value', style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 8)), textDirection: TextDirection.ltr)..layout();
+          tp.paint(canvas, Offset(0, (p - tp.height / 2).clamp(0.0, size.height - tp.height)));
+        }
+      } else {
+        canvas.drawLine(Offset(p, size.height - (major ? 8 : 4)), Offset(p, size.height), tick);
+        if (major) {
+          final tp = TextPainter(text: TextSpan(text: '$value', style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 8)), textDirection: TextDirection.ltr)..layout();
+          tp.paint(canvas, Offset((p + 2).clamp(0.0, size.width - tp.width), 0));
+        }
+      }
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _EditorRulerPainter old) => old.logicalLength != logicalLength || old.vertical != vertical;
+}
+
+class _EditorSmartGuidePainter extends CustomPainter {
+  final double cardWidth, cardHeight;
+  final List<double> verticalGuides, horizontalGuides;
+  _EditorSmartGuidePainter(this.cardWidth, this.cardHeight, this.verticalGuides, this.horizontalGuides);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = const Color(0xFFFF4D8D)..strokeWidth = 1.0;
+    final sx = size.width / cardWidth, sy = size.height / cardHeight;
+    for (final x in verticalGuides) canvas.drawLine(Offset(x * sx, 0), Offset(x * sx, size.height), p);
+    for (final y in horizontalGuides) canvas.drawLine(Offset(0, y * sy), Offset(size.width, y * sy), p);
+  }
+  @override
+  bool shouldRepaint(covariant _EditorSmartGuidePainter old) => old.verticalGuides != verticalGuides || old.horizontalGuides != horizontalGuides || old.cardWidth != cardWidth || old.cardHeight != cardHeight;
 }
 
 class _EditorGridPainter extends CustomPainter {
