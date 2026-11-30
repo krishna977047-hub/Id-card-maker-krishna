@@ -46,7 +46,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Keep current editor as fallback until new editor parity is proven.
 
 ## 4. Print and export
-- [~] Single-card PNG export offers 150/300/450/600 DPI (CI passed); bulk PNG ZIP now has the same selectable DPI and is awaiting CI verification.
+- [x] Single-card PNG export and bulk PNG ZIP export offer 150/300/450/600 DPI; Windows analyzer, release build, portable ZIP and both canvas-engine checks passed on run `46474486276`.
 - [ ] Print-ready PDF export with correct physical dimensions.
 - [ ] Front/back page ordering and alignment verification.
 - [ ] Bleed, trim, safe-area and crop-mark guides.
