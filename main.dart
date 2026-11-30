@@ -9834,28 +9834,43 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _exportSingleHdPng([Student? targetStudent]) async {
     final target = targetStudent ?? _currentStudent;
+    final int? dpi = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PNG Export Resolution'),
+        content: const Text('Choose output resolution. Higher DPI creates a larger, sharper image.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 150), child: const Text('150 DPI')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 300), child: const Text('300 DPI')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 450), child: const Text('450 DPI')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 600), child: const Text('600 DPI')),
+        ],
+      ),
+    );
+    if (dpi == null || !mounted) return;
     setState(() {
       _busy = true;
-      _busyText = 'Rendering 300 DPI HD Card (${target.name})...';
+      _busyText = 'Rendering $dpi DPI HD Card (${target.name})...';
     });
     try {
       final pdfBytes = await PdfEngine.generateSinglePdf(
           target, _design,
           isBack: _showBack);
       Uint8List? pngBytes;
-      await for (final page in Printing.raster(pdfBytes, dpi: 300)) {
+      await for (final page in Printing.raster(pdfBytes, dpi: dpi)) {
         pngBytes = await page.toPng();
         break;
       }
+      if (!mounted) return;
       setState(() => _busy = false);
       if (pngBytes != null) {
         final safeName =
-            '${target.rollNo}_${target.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_HD_300DPI.png';
+            '${target.rollNo}_${target.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_HD_${dpi}DPI.png';
         await _saveBytesWithFolderPopup(
             pngBytes, safeName, 'Download HD ID Card (${target.name})');
       }
     } catch (e) {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
       _toast('HD PNG Error: $e');
     }
   }
