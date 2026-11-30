@@ -4338,6 +4338,7 @@ class LiveIdCardView extends StatelessWidget {
   final void Function(String id, double dx, double dy)? onDragLayer;
   final void Function(String id, double dx, double dy)? onResizeLayer;
   final void Function(String id, int nodeIndex, double dx, double dy)? onNodeDrag;
+  final void Function(String id, int nodeIndex, bool incoming, double dx, double dy)? onTangentDrag;
   final void Function(String id)? onNodeEditStart;
 
   const LiveIdCardView({
@@ -4351,6 +4352,7 @@ class LiveIdCardView extends StatelessWidget {
     this.onDragLayer,
     this.onResizeLayer,
     this.onNodeDrag,
+    this.onTangentDrag,
     this.onNodeEditStart,
   });
 
@@ -4444,14 +4446,14 @@ class LiveIdCardView extends StatelessWidget {
           height: math.max(1.5, l.height),
           color: Color(l.color),
         );
-      } else if (l.type == 'freehand' || l.type == 'bezier') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath)));
+      } else if (l.type == 'freehand') {
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing)));
       } else if (l.type == 'polygon' || l.type == 'star' || l.type == 'bezier') {
         child = SizedBox(
           width: l.width,
           height: l.height,
           child: Stack(clipBehavior: Clip.none, children: [
-            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth, l.customNodes))),
+            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath))),
             if (isSel && onNodeDrag != null && (l.type == 'bezier' ? l.customNodes.length >= 2 : l.customNodes.length >= 3))
               for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++)
                 Positioned(
@@ -4461,15 +4463,24 @@ class LiveIdCardView extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     onPanStart: (_) => onNodeEditStart?.call(l.id),
                     onPanUpdate: (d) => onNodeDrag?.call(l.id, nodeIndex, d.delta.dx, d.delta.dy),
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.precise,
-                      child: Container(
-                        width: 14, height: 14,
-                        decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: Colors.deepOrange, width: 2), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)]),
-                      ),
-                    ),
+                    child: MouseRegion(cursor: SystemMouseCursors.precise, child: Container(width: 14, height: 14, decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: Colors.deepOrange, width: 2), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)]))),
                   ),
                 ),
+            if (isSel && l.type == 'bezier' && onTangentDrag != null && l.customInHandles.length == l.customNodes.length && l.customOutHandles.length == l.customNodes.length)
+              for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++) ...[
+                Positioned(
+                  left: (l.customNodes[nodeIndex].dx + l.customInHandles[nodeIndex].dx) * l.width - 5,
+                  top: (l.customNodes[nodeIndex].dy + l.customInHandles[nodeIndex].dy) * l.height - 5,
+                  child: GestureDetector(behavior: HitTestBehavior.opaque, onPanStart: (_) => onNodeEditStart?.call(l.id), onPanUpdate: (d) => onTangentDrag?.call(l.id, nodeIndex, true, d.delta.dx, d.delta.dy),
+                    child: MouseRegion(cursor: SystemMouseCursors.precise, child: Container(width: 10, height: 10, decoration: BoxDecoration(color: Colors.lightBlueAccent, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5))))),
+                ),
+                Positioned(
+                  left: (l.customNodes[nodeIndex].dx + l.customOutHandles[nodeIndex].dx) * l.width - 5,
+                  top: (l.customNodes[nodeIndex].dy + l.customOutHandles[nodeIndex].dy) * l.height - 5,
+                  child: GestureDetector(behavior: HitTestBehavior.opaque, onPanStart: (_) => onNodeEditStart?.call(l.id), onPanUpdate: (d) => onTangentDrag?.call(l.id, nodeIndex, false, d.delta.dx, d.delta.dy),
+                    child: MouseRegion(cursor: SystemMouseCursors.precise, child: Container(width: 10, height: 10, decoration: BoxDecoration(color: Colors.orangeAccent, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5))))),
+                ),
+              ],
           ]),
         );
       } else if (l.type == 'image') {
@@ -6274,6 +6285,21 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                       layer.customNodes[nodeIndex] = Offset(
                         (old.dx + dx / (scale * layer.width)).clamp(0.0, 1.0).toDouble(),
                         (old.dy + dy / (scale * layer.height)).clamp(0.0, 1.0).toDouble(),
+                      );
+                    });
+                  },
+                  onTangentDrag: (id, nodeIndex, incoming, dx, dy) {
+                    final layer = design.layers.firstWhere((x) => x.id == id, orElse: () => design.layers.first);
+                    if (layer.id != id || nodeIndex < 0 || nodeIndex >= layer.customNodes.length) return;
+                    setState(() {
+                      selectedId = id;
+                      selectedIds..clear()..add(id);
+                      final handles = incoming ? layer.customInHandles : layer.customOutHandles;
+                      if (handles.length != layer.customNodes.length) return;
+                      final old = handles[nodeIndex];
+                      handles[nodeIndex] = Offset(
+                        (old.dx + dx / (scale * layer.width)).clamp(-1.0, 1.0).toDouble(),
+                        (old.dy + dy / (scale * layer.height)).clamp(-1.0, 1.0).toDouble(),
                       );
                     });
                   },
