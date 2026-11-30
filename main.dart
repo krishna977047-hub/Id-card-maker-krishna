@@ -4177,9 +4177,9 @@ class PdfEngine {
       {bool isBack = false}) async {
     final customFont = AppFonts.getPdfFontForPath(d.customFontPath);
     final pdf = pw.Document(theme: customFont != null ? pw.ThemeData.withFont(base: customFont, bold: customFont) : null);
-    final format = d.isHorizontal
-        ? const PdfPageFormat(86 * PdfPageFormat.mm, 54 * PdfPageFormat.mm)
-        : const PdfPageFormat(54 * PdfPageFormat.mm, 86 * PdfPageFormat.mm);
+    final double cardW = (d.isHorizontal ? d.cardHeightMm : d.cardWidthMm) * PdfPageFormat.mm;
+    final double cardH = (d.isHorizontal ? d.cardWidthMm : d.cardHeightMm) * PdfPageFormat.mm;
+    final format = PdfPageFormat(cardW, cardH);
     pdf.addPage(
       pw.Page(
         pageFormat: format,
@@ -4361,11 +4361,12 @@ class PdfEngine {
     final double padPt = bleedMm * PdfPageFormat.mm;
 
     pw.Widget buildPageGrid(List<Student> chunk, bool isBack) {
-      final bool slotWide = d.isHorizontal != rotateCard;
+      final double cardWmm = d.isHorizontal ? d.cardHeightMm : d.cardWidthMm;
+      final double cardHmm = d.isHorizontal ? d.cardWidthMm : d.cardHeightMm;
       final double slotW =
-          (slotWide ? 86.0 : 54.0) * PdfPageFormat.mm + padPt * 2;
+          (rotateCard ? cardHmm : cardWmm) * PdfPageFormat.mm + padPt * 2;
       final double slotH =
-          (slotWide ? 54.0 : 86.0) * PdfPageFormat.mm + padPt * 2;
+          (rotateCard ? cardWmm : cardHmm) * PdfPageFormat.mm + padPt * 2;
 
       return pw.Column(
         mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
