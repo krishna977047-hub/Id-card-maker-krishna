@@ -30,6 +30,9 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Setup Flutter Android Project
         run: |
           mkdir -p lib
@@ -67,6 +70,25 @@ jobs:
               s += "\n" + deps
           gradle.write_text(s, encoding="utf-8")
           print("Configured compileSdk 36 and ML Kit language models.")
+          PY
+
+      - name: Add Maven Central mirror and stabilize Android dependency resolution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle.kts")
+          if not settings.exists():
+              raise SystemExit("Generated Android settings.gradle.kts was not found")
+          source = settings.read_text(encoding="utf-8")
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          if mirror not in source:
+              source, count = re.subn(r'(repositories\\s*\\{)', r'\\1\\n        ' + mirror, source)
+              if count < 1:
+                  raise SystemExit("Could not add Maven mirror: repositories blocks not found")
+          settings.write_text(source, encoding="utf-8")
+          print("Added Google-hosted Maven Central mirror before default repositories.")
           PY
 
       - name: Work around Android library lint parser crash
@@ -212,8 +234,20 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Build Release APK
-        run: flutter build apk --release --dart-define=BUILD_TAG=v10.4-${{ github.run_number }}
+      - name: Build Release APK (retry transient Maven rate limits)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Android APK build attempt $attempt/3"
+            if flutter build apk --release --dart-define=BUILD_TAG=v10.4-${{ github.run_number }}; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed; waiting before retry in case Maven Central is rate-limiting requests."
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk CardNova_PRO_v10.4.apk
