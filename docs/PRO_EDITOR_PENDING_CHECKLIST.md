@@ -22,16 +22,16 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
 - [~] Custom path/node editing: Pen-created anchors and independent incoming/outgoing cubic Bezier handles are draggable on-canvas; handle coordinates are adjustable per-node in the inspector, and paths can be closed. Click-drag tangent creation during initial drawing and arbitrary path commands remain pending.\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
-- [ ] Fill modes: solid, linear/radial gradient and transparency.
-- [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
-- [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
+- [~] Fill modes: solid fill and editable linear gradients (horizontal/vertical) render in live canvas and PDF; radial gradients and independent fill transparency remain pending.
+- [~] Stroke controls: width, dash pattern, cap and join are editable and render in live canvas/PDF; inside/center/outside stroke alignment remains pending.
+- [~] Object effects: editable shadow blur/offset/color and outline/border render for supported rectangle/circle shapes in live canvas/PDF; broader shape shadow parity and controlled blur remain pending.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
-- [~] Advanced crop positioning: horizontal/vertical crop controls are saved in CardLayer JSON and applied in live canvas and PDF export; clipping masks and additional image positioning modes remain pending.
+- [~] Advanced crop positioning: horizontal/vertical crop controls and rectangle/rounded/circle image clipping masks are saved in CardLayer JSON and applied in live canvas/PDF export; custom/freeform masks and additional image positioning modes remain pending.
 - [x] Image adjustments: brightness, contrast, saturation and grayscale; backward-compatible `CardLayer` defaults preserve original appearance, values persist in JSON, and one cached processor feeds both live canvas and PDF export.
 - [x] Text inspector controls: font family, size, bold, italic, underline and left/center/right paragraph alignment.
-- [~] Advanced typography: line spacing and letter spacing are persisted and applied in the live editor; scale-down text auto-fit is available in the live editor. PDF typography parity and Windows GUI validation remain pending.
+- [~] Advanced typography: line spacing, letter spacing and scale-down auto-fit are persisted and applied in live editor and PDF export; PDF auto-fit uses a conservative text-size estimate. Exact font-metric parity and Windows GUI validation remain pending.
 - [~] Exact geometry inspector: X/Y/W/H and rotation controls already exist; aspect-ratio lock is persisted and enforced during on-canvas resize. Unit selection and numeric-field aspect-lock behavior remain pending.
-- [ ] Canvas pan/hand tool, zoom-to-selection and fit-to-page.
+- [x] Canvas pan/hand tool, viewport-relative fit-to-page and zoom-to-selection with centering; Windows CI passes, interactive GUI validation remains.
 - [ ] Clipboard copy/paste and duplicate with predictable offsets.
 - [ ] Layer ordering, lock, visibility, rename and multi-layer operations.
 
@@ -81,6 +81,12 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Performance test with a realistic large batch and layered design.
 - [ ] Android compatibility audit/build if Android remains a supported target.
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
+
+## Latest CI checkpoint
+- Run `46459846977` on commit `d1258b302c907a548a139f851440ce556377181a`: PDF typography spacing and auto-fit changes passed all three workflow jobs, including Windows release build and portable ZIP packaging.
+- Run `46458466108` on commit `3f954a583affde4a39a80040b40e8948a342bec9`: viewport-relative Fit Page and centered Zoom to Selection passed all three workflow jobs, including Windows release build and portable ZIP packaging.
+- Run `46457134552` on commit `d337eace254032d82b753d6486c6939c245a86d1`: hand/pan tool and zoom controls passed all three workflow jobs, including Windows release build and portable ZIP packaging.
+- Run `46454886252` on commit `58d30ab880845a0879c0290f28a516d72b6d990d`: rectangle/rounded/circle image clipping masks passed all three workflow jobs.
 
 ## Latest CI checkpoint
 - Run `46430504835` on commit `7583bc6682c4919d1c26c0bcd033e40045fc0cb6`: Polygon/Star implementation passed all workflow jobs; the same build also compiles the existing image-adjustment pipeline and inspector controls.
