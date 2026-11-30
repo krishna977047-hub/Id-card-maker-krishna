@@ -1,6 +1,6 @@
 # CardNova PRO — Master Pending Work Checklist
 
-Last reviewed: 2026-11-30  
+Last reviewed: 2026-12-01  
 Target: Windows-first professional ID-card design studio. All work stays on `feature/pro-editor-hybrid-audit` until the release gates pass. Keep `main` untouched.
 
 Legend: [x] implemented in the feature branch; [~] implementation exists but still needs validation; [ ] pending.
@@ -23,7 +23,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
 - [~] Custom path/node editing: Pen-created anchors and independent incoming/outgoing cubic Bezier handles are draggable on-canvas; handle coordinates are adjustable per-node in the inspector, and paths can be closed. Click-drag tangent creation during initial drawing and arbitrary path commands remain pending.\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
 - [x] Fill modes: solid fill and editable linear gradients (horizontal/vertical) plus radial gradients and independent fill transparency are implemented for rectangle, circle, polygon and star layers in live canvas and PDF/SVG paths; transparency CI passed on run `46481492944` (all three jobs). Windows GUI visual validation remains pending.
-- [~] Stroke controls: width, dash pattern, cap and join are editable and render in live canvas/PDF; inside/center/outside stroke alignment remains pending.
+- [~] Stroke controls: width, dash pattern, cap, join and inside/center/outside alignment are editable for polygon, star and closed Bezier; alignment is applied in live canvas and SVG-backed PDF export. Windows CI passed on run `46485121813` (all three jobs); visual verification of clipping, dashed strokes and PDF/SVG fidelity remains pending. Rectangle/circle alignment is not yet implemented.
 - [~] Object effects: editable shadow blur/offset/color and outline/border render for supported rectangle/circle shapes in live canvas/PDF; broader shape shadow parity and controlled blur remain pending.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
 - [~] Advanced crop positioning: horizontal/vertical crop controls and rectangle/rounded/circle image clipping masks are saved in CardLayer JSON and applied in live canvas/PDF export; custom/freeform masks and additional image positioning modes remain pending.
@@ -83,6 +83,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46485121813` on commit `3f0e6c7adca5ddb2a482764b3a0cd356f22e9500`: stroke-alignment clipping API compatibility fix passed all three jobs, including Windows analyzer, release build and portable ZIP packaging.
 - Run `46481492944` on commit `f3fae3424404cf52d924594970b7af39b4fcaef1`: editable fill transparency and all painter call sites passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46473572543` on commit `fbc1fa46557d98cf285a00befb6f2bea3ed74430`: single-card selectable DPI PNG export type fix passed all three jobs, including Windows analyzer, release build and portable ZIP packaging.
 - Run `46470902411` on commit `b8394ab098cfd48cd951d9a887d74465747f7b0f`: editable layer names and multi-select layer ordering passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
