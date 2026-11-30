@@ -47,9 +47,9 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 
 ## 4. Print and export
 - [x] Single-card PNG export and bulk PNG ZIP export offer 150/300/450/600 DPI; Windows analyzer, release build, portable ZIP and both canvas-engine checks passed on run `46474486276`.
-- [ ] Print-ready PDF export with correct physical dimensions.
+- [x] Single-card PDF page dimensions and custom-sheet slot sizing use configured card width/height; CI passed on run `46475735641`.
 - [ ] Front/back page ordering and alignment verification.
-- [ ] Bleed, trim, safe-area and crop-mark guides.
+- [~] Custom-sheet PDF already exposes 0/1/2/3 mm bleed, page margins and cutting crop-mark toggle; safe-area guide and interactive print alignment validation remain pending.
 - [ ] Multiple cards per sheet with margins, gutters and page setup.
 - [ ] SVG export only for content that can be represented faithfully as vectors.
 - [ ] Verify color, transparency, fonts, image quality and dimensions in exported files.
