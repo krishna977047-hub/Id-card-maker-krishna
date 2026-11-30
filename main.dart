@@ -4599,13 +4599,13 @@ class LiveIdCardView extends StatelessWidget {
           color: Color(l.color),
         );
       } else if (l.type == 'freehand') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing, const <Offset>[], const <Offset>[], false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical)));
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing, const <Offset>[], const <Offset>[], false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial)));
       } else if (l.type == 'polygon' || l.type == 'star' || l.type == 'bezier') {
         child = SizedBox(
           width: l.width,
           height: l.height,
           child: Stack(clipBehavior: Clip.none, children: [
-            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical))),
+            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial))),
             if (isSel && onNodeDrag != null && (l.type == 'bezier' ? l.customNodes.length >= 2 : l.customNodes.length >= 3))
               for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++)
                 Positioned(
