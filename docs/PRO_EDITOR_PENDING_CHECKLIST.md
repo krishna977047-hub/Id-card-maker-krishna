@@ -24,7 +24,9 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Fill modes: solid, linear/radial gradient and transparency.
 - [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
-- [ ] Image crop, fit/fill, clipping masks and image positioning.
+- [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
+- [ ] Advanced crop positioning, clipping masks and image positioning.
+- [ ] Image adjustments: brightness, contrast, saturation and grayscale.
 - [ ] Image adjustments: brightness, contrast, saturation and grayscale.
 - [x] Text inspector controls: font family, size, bold, italic, underline and left/center/right paragraph alignment.
 - [ ] Advanced typography: line spacing, letter spacing and text box fitting.
