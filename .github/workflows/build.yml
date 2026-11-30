@@ -64,7 +64,7 @@ jobs:
           }
           '''
           if "text-recognition-devanagari" not in s:
-              s += "\\n" + deps
+              s += "\n" + deps
           gradle.write_text(s, encoding="utf-8")
           print("Configured compileSdk 36 and ML Kit language models.")
           PY
