@@ -5557,8 +5557,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           IconButton(tooltip: 'Align top', onPressed: () => alignLayer('top'), icon: const Icon(Icons.vertical_align_top)),
           IconButton(tooltip: 'Center vertically', onPressed: () => alignLayer('middle'), icon: const Icon(Icons.vertical_align_center)),
           IconButton(tooltip: 'Align bottom', onPressed: () => alignLayer('bottom'), icon: const Icon(Icons.vertical_align_bottom)),
-          IconButton(tooltip: 'Distribute horizontally (3+ objects)', onPressed: () => distributeLayers(horizontal: true), icon: const Icon(Icons.distribute_horizontal_center)),
-          IconButton(tooltip: 'Distribute vertically (3+ objects)', onPressed: () => distributeLayers(horizontal: false), icon: const Icon(Icons.distribute_vertical_center)),
+          IconButton(tooltip: 'Distribute horizontally (3+ objects)', onPressed: () => distributeLayers(horizontal: true), icon: const Icon(Icons.swap_horiz)),
+          IconButton(tooltip: 'Distribute vertically (3+ objects)', onPressed: () => distributeLayers(horizontal: false), icon: const Icon(Icons.swap_vert)),
         ]),
         slider('Rotation', l.rotation, -180, 180, (v) => setState(() => l.rotation = v)),
         slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
@@ -5747,10 +5747,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                               }
                             }
                           }
-                          if (guideX != null) nx = candidateX + (guideX! - ownXs.reduce((a, b) => (a - guideX!).abs() < (b - guideX!).abs() ? a : b));
-                          if (guideY != null) ny = candidateY + (guideY! - ownYs.reduce((a, b) => (a - guideY!).abs() < (b - guideY!).abs() ? a : b));
-                          smartVerticalGuides = guideX == null ? <double>[] : <double>[guideX!];
-                          smartHorizontalGuides = guideY == null ? <double>[] : <double>[guideY!];
+                          if (guideX != null) nx = candidateX + (guideX - ownXs.reduce((a, b) => (a - guideX).abs() < (b - guideX).abs() ? a : b));
+                          if (guideY != null) ny = candidateY + (guideY - ownYs.reduce((a, b) => (a - guideY).abs() < (b - guideY).abs() ? a : b));
+                          smartVerticalGuides = guideX == null ? <double>[] : <double>[guideX];
+                          smartHorizontalGuides = guideY == null ? <double>[] : <double>[guideY];
                         } else { smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }
                         layer.x = nx.clamp(0.0, baseW).toDouble();
                         layer.y = ny.clamp(0.0, baseH).toDouble();
