@@ -1205,6 +1205,8 @@ class CardLayer {
   String? imagePath;
   String textAlign;
   String fontFamily;
+  bool visible;
+  bool locked;
 
   CardLayer({
     required this.id,
@@ -1226,6 +1228,8 @@ class CardLayer {
     this.imagePath,
     this.textAlign = 'left',
     this.fontFamily = '',
+    this.visible = true,
+    this.locked = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -1248,6 +1252,8 @@ class CardLayer {
         'imagePath': imagePath,
         'textAlign': textAlign,
         'fontFamily': fontFamily,
+        'visible': visible,
+        'locked': locked,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1270,6 +1276,8 @@ class CardLayer {
         imagePath: m['imagePath']?.toString(),
         textAlign: m['textAlign']?.toString() ?? 'left',
         fontFamily: m['fontFamily']?.toString() ?? '',
+        visible: (m['visible'] ?? true) == true,
+        locked: (m['locked'] ?? false) == true,
       );
 }
 
@@ -4108,7 +4116,7 @@ class LiveIdCardView extends StatelessWidget {
 
   List<Widget> _buildLiveLayers(bool isBack) {
     final List<Widget> out = [];
-    for (final l in design.layers.where((e) => e.isBack == isBack)) {
+    for (final l in design.layers.where((e) => e.isBack == isBack && e.visible)) {
       final bool isSel = selectedLayerId == l.id;
       Widget child;
       if (l.type == 'text') {
@@ -4211,7 +4219,7 @@ class LiveIdCardView extends StatelessWidget {
             angle: l.rotation * math.pi / 180.0, child: child);
       }
 
-      if (onDragLayer != null || onSelectLayer != null) {
+      if (!l.locked && (onDragLayer != null || onSelectLayer != null)) {
         child = GestureDetector(
           onTap: () => onSelectLayer?.call(l.id),
           onPanUpdate: (d) => onDragLayer?.call(l.id, d.delta.dx, d.delta.dy),
@@ -5436,7 +5444,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         color: x.id == selectedId ? const Color(0xFF263B66) : const Color(0xFF1E293B),
         child: ListTile(dense: true, leading: Icon(x.type == 'text' ? Icons.title : x.type == 'image' ? Icons.image : x.type == 'circle' ? Icons.circle_outlined : x.type == 'line' ? Icons.horizontal_rule : Icons.crop_square, size: 18),
           title: Text(x.type == 'text' ? x.text : x.type.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-          onTap: () => setState(() => selectedId = x.id)),
+          onTap: () => setState(() => selectedId = x.id),
+          trailing: SizedBox(width: 76, child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: x.visible ? 'Hide layer' : 'Show layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.visible = !x.visible); }, icon: Icon(x.visible ? Icons.visibility : Icons.visibility_off, size: 16)),
+            IconButton(tooltip: x.locked ? 'Unlock layer' : 'Lock layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.locked = !x.locked); }, icon: Icon(x.locked ? Icons.lock : Icons.lock_open, size: 16)),
+          ])),
       )),
     ]));
   }
