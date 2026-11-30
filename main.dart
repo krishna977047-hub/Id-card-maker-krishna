@@ -1184,9 +1184,60 @@ class Student {
 }
 
 
+
+Path _editorRegularShapePath(Size size, {required bool star, int points = 5}) {
+  final int count = star ? points * 2 : points;
+  final double cx = size.width / 2;
+  final double cy = size.height / 2;
+  final double outer = math.min(size.width, size.height) * 0.48;
+  final double inner = outer * 0.46;
+  final path = Path();
+  for (int i = 0; i < count; i++) {
+    final double radius = star && i.isOdd ? inner : outer;
+    final double angle = -math.pi / 2 + (2 * math.pi * i / count);
+    final point = Offset(cx + math.cos(angle) * radius, cy + math.sin(angle) * radius);
+    if (i == 0) { path.moveTo(point.dx, point.dy); } else { path.lineTo(point.dx, point.dy); }
+  }
+  return path..close();
+}
+
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth) {
+  final bool star = type == 'star';
+  final int count = star ? 10 : 6;
+  const double outer = 48;
+  const double inner = outer * 0.46;
+  final points = <String>[];
+  for (int i = 0; i < count; i++) {
+    final double radius = star && i.isOdd ? inner : outer;
+    final double angle = -math.pi / 2 + (2 * math.pi * i / count);
+    points.add('${(50 + math.cos(angle) * radius).toStringAsFixed(2)},${(50 + math.sin(angle) * radius).toStringAsFixed(2)}');
+  }
+  final String fillHex = '#${(fill & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  final String strokeHex = '#${(stroke & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="${points.join(' ')}" fill="$fillHex" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}"/></svg>';
+}
+
+class _EditorShapePainter extends CustomPainter {
+  final String type;
+  final int fillColor;
+  final int strokeColor;
+  final double strokeWidth;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = _editorRegularShapePath(size, star: type == 'star');
+    canvas.drawPath(path, Paint()..color = Color(fillColor));
+    if (strokeWidth > 0) {
+      canvas.drawPath(path, Paint()..style = PaintingStyle.stroke..strokeWidth = strokeWidth..color = Color(strokeColor));
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth;
+}
+
 class CardLayer {
   String id;
-  String type; // 'text', 'rect', 'circle', 'line', 'image'
+  String type; // 'text', 'rect', 'circle', 'line', 'image', 'polygon', 'star'
   bool isBack;
   double x;
   double y;
@@ -3051,6 +3102,8 @@ class PdfEngine {
           height: math.max(1.0, l.height * sy),
           color: PdfColor.fromInt(l.color),
         );
+      } else if (l.type == 'polygon' || l.type == 'star') {
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx)));
       } else if (l.type == 'image') {
         final img = _loadImg(l.imagePath);
         child = img != null
@@ -4192,6 +4245,8 @@ class LiveIdCardView extends StatelessWidget {
           height: math.max(1.5, l.height),
           color: Color(l.color),
         );
+      } else if (l.type == 'polygon' || l.type == 'star') {
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth)));
       } else if (l.type == 'image') {
         final f = _validFile(l.imagePath);
         child = f != null
@@ -5288,12 +5343,12 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
     final layer = CardLayer(
       id: id, type: type, isBack: showBack, x: 42, y: 72,
-      width: type == 'line' ? 120 : (type == 'circle' ? 58 : 112),
-      height: type == 'line' ? 3 : (type == 'circle' ? 58 : 36),
+      width: type == 'line' ? 120 : (type == 'circle' || type == 'polygon' || type == 'star' ? 58 : 112),
+      height: type == 'line' ? 3 : (type == 'circle' || type == 'polygon' || type == 'star' ? 58 : 36),
       text: type == 'text' ? 'Your Text' : '',
       color: type == 'text' ? design.detailsTextColor : design.accentColor,
       borderColor: design.primaryColor,
-      borderWidth: type == 'rect' || type == 'circle' ? 1.5 : 0,
+      borderWidth: type == 'rect' || type == 'circle' || type == 'polygon' || type == 'star' ? 1.5 : 0,
       imagePath: imagePath,
     );
     setState(() { design.layers.add(layer); selectedId = id; });
@@ -5582,7 +5637,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
         const Divider(color: Colors.white12),
         colors('Fill / Text color', l.color, (c) => l.color = c),
-        if (l.type == 'rect' || l.type == 'circle') ...[
+        if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star') ...[
           slider('Border thickness', l.borderWidth, 0, 10, (v) => setState(() => l.borderWidth = v)),
           colors('Border color', l.borderColor, (c) => l.borderColor = c),
         ],
@@ -5601,7 +5656,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       const SizedBox(height: 6),
       ...design.layers.where((x) => x.isBack == showBack).toList().reversed.map((x) => Card(
         color: x.id == selectedId ? const Color(0xFF263B66) : const Color(0xFF1E293B),
-        child: ListTile(dense: true, leading: Icon(x.type == 'text' ? Icons.title : x.type == 'image' ? Icons.image : x.type == 'circle' ? Icons.circle_outlined : x.type == 'line' ? Icons.horizontal_rule : Icons.crop_square, size: 18),
+        child: ListTile(dense: true, leading: Icon(x.type == 'text' ? Icons.title : x.type == 'image' ? Icons.image : x.type == 'circle' ? Icons.circle_outlined : x.type == 'polygon' ? Icons.hexagon_outlined : x.type == 'star' ? Icons.star_outline : x.type == 'line' ? Icons.horizontal_rule : Icons.crop_square, size: 18),
           title: Text(x.type == 'text' ? x.text : x.type.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
           onTap: () => selectLayer(x.id),
           trailing: SizedBox(width: 76, child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -5682,6 +5737,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           tool(Icons.title, 'Text', () => addLayer('text')),
           tool(Icons.crop_square, 'Rectangle', () => addLayer('rect')),
           tool(Icons.circle_outlined, 'Circle', () => addLayer('circle')),
+          tool(Icons.hexagon_outlined, 'Polygon', () => addLayer('polygon')),
+          tool(Icons.star_outline, 'Star', () => addLayer('star')),
           tool(Icons.horizontal_rule, 'Line', () => addLayer('line')),
           tool(Icons.image_outlined, 'Image', addImage),
           tool(Icons.group_work, 'Group', groupSelection),
