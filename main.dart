@@ -3333,7 +3333,7 @@ class PdfEngine {
             ? pw.SizedBox(
                 width: l.width * sx,
                 height: l.height * sy,
-                child: pw.Image(img, fit: l.imageFit == 'cover' ? pw.BoxFit.cover : (l.imageFit == 'fill' ? pw.BoxFit.fill : pw.BoxFit.contain)), 
+                child: pw.Image(img, fit: l.imageFit == 'cover' ? pw.BoxFit.cover : (l.imageFit == 'fill' ? pw.BoxFit.fill : pw.BoxFit.contain), alignment: pw.Alignment((l.imageCropX - 0.5) * 2, (l.imageCropY - 0.5) * 2)), 
               )
             : pw.SizedBox();
       } else {
