@@ -27,7 +27,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
 - [ ] Advanced crop positioning, clipping masks and image positioning.
-- [ ] Image adjustments: brightness, contrast, saturation and grayscale.
+- [x] Image adjustments: brightness, contrast, saturation and grayscale; backward-compatible `CardLayer` defaults preserve original appearance, values persist in JSON, and one cached processor feeds both live canvas and PDF export.
 - [x] Text inspector controls: font family, size, bold, italic, underline and left/center/right paragraph alignment.
 - [ ] Advanced typography: line spacing, letter spacing and text box fitting.
 - [ ] Exact geometry inspector: X/Y/W/H, aspect lock, rotation and unit selection.
@@ -83,6 +83,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46430504835` on commit `7583bc6682c4919d1c26c0bcd033e40045fc0cb6`: Polygon/Star implementation passed all workflow jobs; the same build also compiles the existing image-adjustment pipeline and inspector controls.
 - Run `46424908390` on commit `8884707e5cedd65dffb9d04aae0809445097e22e`: Windows editor compatibility, `flutter_canvas_editor` spike and `canvas_editor_flutter` spike all passed, including Windows release build and portable ZIP packaging.
 - Earlier failures were fixed: distribution icon constants and smart-guide nullable snap calculations. This is the first clean CI result for the distribution/smart-snap batch; interactive Windows GUI validation remains a separate release gate.
 
