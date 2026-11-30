@@ -3354,7 +3354,7 @@ class PdfEngine {
       pw.Widget child;
       if (l.type == 'text') {
         final pdfLines = l.text.split('\\n');
-        final longestLine = pdfLines.fold<int>(0, (m, line) => math.max(m, line.length));
+        final longestLine = pdfLines.fold<int>(0, (m, line) => line.length > m ? line.length : m);
         final estimatedTextWidth = longestLine * l.fontSize * 0.55 + math.max(0, longestLine - 1) * l.letterSpacing;
         final estimatedTextHeight = pdfLines.length * l.fontSize * l.lineSpacing * 1.2;
         final autoFitScale = l.textAutoFit
