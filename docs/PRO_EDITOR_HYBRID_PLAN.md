@@ -18,6 +18,7 @@
 - Pub.dev currently documents Windows support and a controller-driven canvas engine with drag/resize/rotate, layer ordering, undo/redo, text reflow, custom node registry, JSON persistence and PNG export.
 - Its UI chrome is host-owned, which fits CardNova's need for a custom professional toolbar/inspector.
 - Published under BSD-3-Clause according to its package license page.
+- Important limitations found in its published API: built-in node types are background/text/image; rectangles, circles, lines and Bezier paths would need custom nodes. The documented API also says there is no host zoom/pan viewport controller. These gaps mean it is a useful reference/spike candidate, but not yet a complete fit for the full CorelDRAW-like target.
 - Main concern: verify package maturity, actual Windows runtime behavior, APIs, and round-trip compatibility before adopting it.
 
 ### Candidate B — `canvas_editor_flutter`
@@ -28,6 +29,12 @@
 
 ### Candidate C — `canvas_editor`
 - MIT-licensed and supports basic overlay widgets, transforms and undo/redo, but its feature depth is too limited for the full target.
+
+## Engine decision
+- Do not add a canvas package to production dependencies yet.
+- Run a two-engine spike: `canvas_editor_flutter` for its broader turnkey selection/layer/snap/history/image/inspector surface, and `flutter_canvas_editor` for its composable controller and host-owned UI.
+- Compare both against the actual must-have checklist: Windows, multi-select/grouping, viewport zoom/pan, vector shapes/paths, typography, image crop/masks, persistence, PNG/PDF/SVG export, and no destructive loss when converting CardNova's existing layers.
+- The package metadata and README are not enough to certify runtime quality. A Windows prototype build and manual interaction test are mandatory before choosing.
 
 ## Provisional architecture
 1. Preserve `CardDesign` and `CardLayer` as CardNova's business-facing design format initially.
