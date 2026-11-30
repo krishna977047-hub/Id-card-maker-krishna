@@ -3417,7 +3417,7 @@ class PdfEngine {
           height: l.height * sy,
           decoration: pw.BoxDecoration(
             color: l.gradientEnabled ? null : PdfColor.fromInt(l.color),
-            gradient: l.gradientEnabled ? pw.LinearGradient(begin: l.gradientVertical ? pw.Alignment.topCenter : pw.Alignment.centerLeft, end: l.gradientVertical ? pw.Alignment.bottomCenter : pw.Alignment.centerRight, colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)]) : null,
+            gradient: l.gradientEnabled ? (l.gradientRadial ? pw.RadialGradient(colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)]) : pw.LinearGradient(begin: l.gradientVertical ? pw.Alignment.topCenter : pw.Alignment.centerLeft, end: l.gradientVertical ? pw.Alignment.bottomCenter : pw.Alignment.centerRight, colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)])) : null,
             shape: pw.BoxShape.circle,
             boxShadow: l.shadowBlur > 0 ? [pw.BoxShadow(color: PdfColor.fromInt(l.shadowColor), blurRadius: l.shadowBlur * sx, offset: PdfPoint(l.shadowOffsetX * sx, l.shadowOffsetY * sy))] : null,
             border: l.borderWidth > 0
@@ -4575,7 +4575,7 @@ class LiveIdCardView extends StatelessWidget {
           height: l.height,
           decoration: BoxDecoration(
             color: l.gradientEnabled ? null : Color(l.color),
-            gradient: l.gradientEnabled ? LinearGradient(begin: l.gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: l.gradientVertical ? Alignment.bottomCenter : Alignment.centerRight, colors: [Color(l.color), Color(l.gradientColor)]) : null,
+            gradient: l.gradientEnabled ? (l.gradientRadial ? RadialGradient(colors: [Color(l.color), Color(l.gradientColor)]) : LinearGradient(begin: l.gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: l.gradientVertical ? Alignment.bottomCenter : Alignment.centerRight, colors: [Color(l.color), Color(l.gradientColor)])) : null,
             borderRadius: BorderRadius.circular(l.borderRadius),
             boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
@@ -4589,7 +4589,7 @@ class LiveIdCardView extends StatelessWidget {
           height: l.height,
           decoration: BoxDecoration(
             color: l.gradientEnabled ? null : Color(l.color),
-            gradient: l.gradientEnabled ? LinearGradient(begin: l.gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: l.gradientVertical ? Alignment.bottomCenter : Alignment.centerRight, colors: [Color(l.color), Color(l.gradientColor)]) : null,
+            gradient: l.gradientEnabled ? (l.gradientRadial ? RadialGradient(colors: [Color(l.color), Color(l.gradientColor)]) : LinearGradient(begin: l.gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: l.gradientVertical ? Alignment.bottomCenter : Alignment.centerRight, colors: [Color(l.color), Color(l.gradientColor)])) : null,
             shape: BoxShape.circle,
             boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
