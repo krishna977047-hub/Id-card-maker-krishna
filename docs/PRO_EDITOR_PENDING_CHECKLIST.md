@@ -21,7 +21,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Pen tool with Bezier curves, node selection and handle editing.
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
-- [ ] Custom path/node editing and duplicate/reflect tools.
+- [ ] Custom path/node editing (per-node bezier/path authoring and handle editing remain pending).\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
 - [ ] Fill modes: solid, linear/radial gradient and transparency.
 - [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
