@@ -1270,6 +1270,19 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs$clipDef<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}" ${strokeAlignment == 'center' ? '' : 'clip-path="url(#strokeClip)"'}/></svg>';
 }
 
+String _editorBoxStrokeSvg(String type, double width, double height, double radius, int strokeColor, double strokeWidth, String alignment) {
+  final color = '#${(strokeColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  final opacity = (((strokeColor >> 24) & 0xFF) / 255).toStringAsFixed(3);
+  final shape = type == 'circle'
+      ? '<ellipse cx="50" cy="50" rx="49" ry="49"/>'
+      : '<rect x="1" y="1" width="98" height="98" rx="${(radius / math.max(1.0, width) * 100).clamp(0, 49).toStringAsFixed(2)}" ry="${(radius / math.max(1.0, height) * 100).clamp(0, 49).toStringAsFixed(2)}"/>';
+  final clipRegion = alignment == 'inside'
+      ? shape
+      : '<path d="M0 0H100V100H0Z ${type == 'circle' ? 'M50 1 A49 49 0 1 0 50 99 A49 49 0 1 0 50 1Z' : 'M1 1H99V99H1Z'}" fill-rule="evenodd"/>';
+  final clip = alignment == 'center' ? '' : '<defs><clipPath id="boxStrokeClip">$clipRegion</clipPath></defs>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$clip<g fill="none" stroke="$color" stroke-opacity="$opacity" stroke-width="${strokeWidth.clamp(0, 20).toStringAsFixed(2)}" ${alignment == 'center' ? '' : 'clip-path="url(#boxStrokeClip)"'}>$shape</g></svg>';
+}
+
 Path _editorFreehandPath(List<Offset> points, double smoothing, [List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false]) {
   if (points.isEmpty) return Path();
   final path = Path()..moveTo(points.first.dx, points.first.dy);
@@ -3440,12 +3453,11 @@ class PdfEngine {
             gradient: l.gradientEnabled ? (l.gradientRadial ? pw.RadialGradient(colors: [PdfColor.fromInt((l.color & 0x00FFFFFF) | (((((l.color >> 24) & 0xFF) * l.fillOpacity).round()) << 24)), PdfColor.fromInt((l.gradientColor & 0x00FFFFFF) | (((((l.gradientColor >> 24) & 0xFF) * l.fillOpacity).round()) << 24))]) : pw.LinearGradient(begin: l.gradientVertical ? pw.Alignment.topCenter : pw.Alignment.centerLeft, end: l.gradientVertical ? pw.Alignment.bottomCenter : pw.Alignment.centerRight, colors: [PdfColor.fromInt((l.color & 0x00FFFFFF) | (((((l.color >> 24) & 0xFF) * l.fillOpacity).round()) << 24)), PdfColor.fromInt((l.gradientColor & 0x00FFFFFF) | (((((l.gradientColor >> 24) & 0xFF) * l.fillOpacity).round()) << 24))])) : null,
             borderRadius: pw.BorderRadius.circular(l.borderRadius * sx),
             boxShadow: l.shadowBlur > 0 ? [pw.BoxShadow(color: PdfColor.fromInt(l.shadowColor), blurRadius: l.shadowBlur * sx, offset: PdfPoint(l.shadowOffsetX * sx, l.shadowOffsetY * sy))] : null,
-            border: l.borderWidth > 0
-                ? pw.Border.all(
-                    color: PdfColor.fromInt(l.borderColor),
-                    width: l.borderWidth * sx)
-                : null,
+            border: null,
           ),
+          child: l.borderWidth > 0
+              ? pw.SvgImage(svg: _editorBoxStrokeSvg('rect', l.width * sx, l.height * sy, l.borderRadius * sx, l.borderColor, l.borderWidth * sx, l.strokeAlignment))
+              : null,
         );
       } else if (l.type == 'circle') {
         child = pw.Container(
@@ -3456,12 +3468,11 @@ class PdfEngine {
             gradient: l.gradientEnabled ? (l.gradientRadial ? pw.RadialGradient(colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)]) : pw.LinearGradient(begin: l.gradientVertical ? pw.Alignment.topCenter : pw.Alignment.centerLeft, end: l.gradientVertical ? pw.Alignment.bottomCenter : pw.Alignment.centerRight, colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)])) : null,
             shape: pw.BoxShape.circle,
             boxShadow: l.shadowBlur > 0 ? [pw.BoxShadow(color: PdfColor.fromInt(l.shadowColor), blurRadius: l.shadowBlur * sx, offset: PdfPoint(l.shadowOffsetX * sx, l.shadowOffsetY * sy))] : null,
-            border: l.borderWidth > 0
-                ? pw.Border.all(
-                    color: PdfColor.fromInt(l.borderColor),
-                    width: l.borderWidth * sx)
-                : null,
+            border: null,
           ),
+          child: l.borderWidth > 0
+              ? pw.SvgImage(svg: _editorBoxStrokeSvg('circle', l.width * sx, l.height * sy, 0, l.borderColor, l.borderWidth * sx, l.strokeAlignment))
+              : null,
         );
       } else if (l.type == 'line') {
         child = pw.Container(
