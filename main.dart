@@ -4608,7 +4608,15 @@ class LiveIdCardView extends StatelessWidget {
             borderRadius: BorderRadius.circular(l.borderRadius),
             boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
-                ? Border.all(color: Color(l.borderColor), width: l.borderWidth)
+                ? Border.all(
+                    color: Color(l.borderColor),
+                    width: l.borderWidth,
+                    strokeAlign: l.strokeAlignment == 'inside'
+                        ? BorderSide.strokeAlignInside
+                        : (l.strokeAlignment == 'outside'
+                            ? BorderSide.strokeAlignOutside
+                            : BorderSide.strokeAlignCenter),
+                  )
                 : null,
           ),
         );
@@ -4622,7 +4630,15 @@ class LiveIdCardView extends StatelessWidget {
             shape: BoxShape.circle,
             boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
-                ? Border.all(color: Color(l.borderColor), width: l.borderWidth)
+                ? Border.all(
+                    color: Color(l.borderColor),
+                    width: l.borderWidth,
+                    strokeAlign: l.strokeAlignment == 'inside'
+                        ? BorderSide.strokeAlignInside
+                        : (l.strokeAlignment == 'outside'
+                            ? BorderSide.strokeAlignOutside
+                            : BorderSide.strokeAlignCenter),
+                  )
                 : null,
           ),
         );
@@ -6411,7 +6427,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           DropdownButtonFormField<String>(value: l.strokeDash, decoration: const InputDecoration(labelText: 'Stroke pattern', isDense: true), items: const [DropdownMenuItem(value: 'solid', child: Text('Solid')), DropdownMenuItem(value: 'dashed', child: Text('Dashed')), DropdownMenuItem(value: 'dotted', child: Text('Dotted'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeDash = v); }),
           DropdownButtonFormField<String>(value: l.strokeCap, decoration: const InputDecoration(labelText: 'Stroke cap', isDense: true), items: const [DropdownMenuItem(value: 'butt', child: Text('Butt')), DropdownMenuItem(value: 'round', child: Text('Round')), DropdownMenuItem(value: 'square', child: Text('Square'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeCap = v); }),
           DropdownButtonFormField<String>(value: l.strokeJoin, decoration: const InputDecoration(labelText: 'Stroke join', isDense: true), items: const [DropdownMenuItem(value: 'miter', child: Text('Miter')), DropdownMenuItem(value: 'round', child: Text('Round')), DropdownMenuItem(value: 'bevel', child: Text('Bevel'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeJoin = v); }),
-           if (l.type == 'polygon' || l.type == 'star' || (l.type == 'bezier' && l.closedPath)) DropdownButtonFormField<String>(value: l.strokeAlignment, decoration: const InputDecoration(labelText: 'Stroke alignment', isDense: true), items: const [DropdownMenuItem(value: 'inside', child: Text('Inside')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'outside', child: Text('Outside'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeAlignment = v); }),
+           if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star' || (l.type == 'bezier' && l.closedPath)) DropdownButtonFormField<String>(value: l.strokeAlignment, decoration: const InputDecoration(labelText: 'Stroke alignment', isDense: true), items: const [DropdownMenuItem(value: 'inside', child: Text('Inside')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'outside', child: Text('Outside'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeAlignment = v); }),
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 5, runSpacing: 5, children: [
