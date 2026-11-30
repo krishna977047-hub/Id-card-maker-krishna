@@ -1413,6 +1413,7 @@ class CardLayer {
   bool gradientEnabled;
   int gradientColor;
   bool gradientVertical;
+  String imageMask;
 
   CardLayer({
     required this.id,
@@ -1465,6 +1466,7 @@ class CardLayer {
     this.gradientEnabled = false,
     this.gradientColor = 0xFF2563EB,
     this.gradientVertical = false,
+    this.imageMask = 'rectangle',
   });
 
   Map<String, dynamic> toJson() => {
@@ -1518,6 +1520,7 @@ class CardLayer {
         'gradientEnabled': gradientEnabled,
         'gradientColor': gradientColor,
         'gradientVertical': gradientVertical,
+        'imageMask': imageMask,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1571,6 +1574,7 @@ class CardLayer {
         gradientEnabled: (m['gradientEnabled'] ?? false) == true,
         gradientColor: ((m['gradientColor'] ?? 0xFF2563EB) as num).toInt(),
         gradientVertical: (m['gradientVertical'] ?? false) == true,
+        imageMask: ['rectangle', 'rounded', 'circle'].contains(m['imageMask']?.toString()) ? m['imageMask'].toString() : 'rectangle',
       );
 }
 
@@ -3413,13 +3417,21 @@ class PdfEngine {
         child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical)));
       } else if (l.type == 'image') {
         final img = _loadLayerImg(l);
-        child = img != null
-            ? pw.SizedBox(
-                width: l.width * sx,
-                height: l.height * sy,
-                child: pw.Image(img, fit: l.imageFit == 'cover' ? pw.BoxFit.cover : (l.imageFit == 'fill' ? pw.BoxFit.fill : pw.BoxFit.contain), alignment: pw.Alignment((l.imageCropX - 0.5) * 2, (l.imageCropY - 0.5) * 2)), 
-              )
-            : pw.SizedBox();
+        if (img == null) {
+          child = pw.SizedBox();
+        } else {
+          pw.Widget imageWidget = pw.SizedBox(
+            width: l.width * sx,
+            height: l.height * sy,
+            child: pw.Image(img, fit: l.imageFit == 'cover' ? pw.BoxFit.cover : (l.imageFit == 'fill' ? pw.BoxFit.fill : pw.BoxFit.contain), alignment: pw.Alignment((l.imageCropX - 0.5) * 2, (l.imageCropY - 0.5) * 2)),
+          );
+          if (l.imageMask == 'circle') {
+            imageWidget = pw.ClipOval(child: imageWidget);
+          } else if (l.imageMask == 'rounded') {
+            imageWidget = pw.ClipRRect(horizontalRadius: l.borderRadius * sx, verticalRadius: l.borderRadius * sy, child: imageWidget);
+          }
+          child = imageWidget;
+        }
       } else {
         child = pw.SizedBox();
       }
@@ -4607,13 +4619,21 @@ class LiveIdCardView extends StatelessWidget {
         );
       } else if (l.type == 'image') {
         final f = _validFile(l.imagePath);
-        child = f != null
-            ? SizedBox(
-                width: l.width,
-                height: l.height,
-                child: Image.memory(_CardLayerImageProcessor.bytesFor(l) ?? f.readAsBytesSync(), fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain), alignment: Alignment((l.imageCropX - 0.5) * 2, (l.imageCropY - 0.5) * 2)),  
-              )
-            : const SizedBox.shrink();
+        if (f == null) {
+          child = const SizedBox.shrink();
+        } else {
+          Widget imageWidget = SizedBox(
+            width: l.width,
+            height: l.height,
+            child: Image.memory(_CardLayerImageProcessor.bytesFor(l) ?? f.readAsBytesSync(), fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain), alignment: Alignment((l.imageCropX - 0.5) * 2, (l.imageCropY - 0.5) * 2)),
+          );
+          if (l.imageMask == 'circle') {
+            imageWidget = ClipOval(child: imageWidget);
+          } else if (l.imageMask == 'rounded') {
+            imageWidget = ClipRRect(borderRadius: BorderRadius.circular(l.borderRadius), child: imageWidget);
+          }
+          child = imageWidget;
+        }
       } else {
         child = const SizedBox.shrink();
       }
@@ -6113,7 +6133,18 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             ],
             onChanged: (v) { if (v != null) changeLayer((x) => x.imageFit = v); },
           ),
-          const Text('Cover crops the image to fill the frame. Use crop position to move the visible area.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+          DropdownButtonFormField<String>(
+            value: l.imageMask,
+            decoration: const InputDecoration(labelText: 'Clipping mask', isDense: true),
+            items: const [
+              DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')),
+              DropdownMenuItem(value: 'rounded', child: Text('Rounded corners')),
+              DropdownMenuItem(value: 'circle', child: Text('Circle / Oval')),
+            ],
+            onChanged: (v) { if (v != null) changeLayer((x) => x.imageMask = v); },
+          ),
+          if (l.imageMask == 'rounded') slider('Mask corner radius', l.borderRadius, 0, 40, (v) => setState(() => l.borderRadius = v)),
+          const Text('Image clipping is applied in the live canvas and PDF export. Crop position remains editable.', style: TextStyle(fontSize: 10, color: Colors.white54)),
           slider('Crop horizontal', l.imageCropX, 0, 1, (v) => setState(() => l.imageCropX = v)),
           slider('Crop vertical', l.imageCropY, 0, 1, (v) => setState(() => l.imageCropY = v)),
           const SizedBox(height: 10),
