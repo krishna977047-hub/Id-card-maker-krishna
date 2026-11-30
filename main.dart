@@ -9657,11 +9657,21 @@ class _MainShellState extends State<MainShell> {
       if (sheet.rows.isNotEmpty) {
         final headerRow = sheet.rows.first;
         final headers = List.generate(headerRow.length, (c) => _readExcelCell(headerRow[c]).toLowerCase().trim());
-        int findCol(List<String> keys, int fallback) {
-          for (int c = 0; c < headers.length; c++) {
-            final h = headers[c];
-            for (final k in keys) {
-              if (h.contains(k)) return c;
+        int findCol(List<String> keys, int fallback,
+            {List<String> exclude = const []}) {
+          // Prefer exact heading matches first so "Name" never accidentally
+          // binds to an earlier "Father Name" column.
+          for (final k in keys) {
+            for (int c = 0; c < headers.length; c++) {
+              if (headers[c] == k) return c;
+            }
+          }
+          for (final k in keys) {
+            for (int c = 0; c < headers.length; c++) {
+              final h = headers[c];
+              if (h.contains(k) && !exclude.any((x) => h.contains(x))) {
+                return c;
+              }
             }
           }
           return fallback;
@@ -9669,15 +9679,15 @@ class _MainShellState extends State<MainShell> {
         final hasHeader = headers.any((h) =>
             _hasAnyHeader(h, ['name','roll','id','नाम','विद्यार्थी','छात्र','अनुक्रमांक','रोल','क्रमांक']));
         if (hasHeader) {
-          iName = findCol(['student name', 'employee name', 'member name', 'name', 'नाम','विद्यार्थी','छात्र का नाम','कर्मचारी का नाम'], 0);
-          iRoll = findCol(['roll', 'id', 'enroll', 'reg', 'pass', 'mem', 'sr', 's.no','रोल','अनुक्रमांक','क्रमांक','प्रवेश क्रमांक','आईडी'], -1);
+          iName = findCol(['student name', 'employee name', 'member name', 'name', 'नाम','विद्यार्थी','छात्र का नाम','कर्मचारी का नाम'], 0, exclude: ['father name', 'mother name', 'guardian name', 'parent name']);
+          iRoll = findCol(['roll no', 'roll number', 'admission no', 'student id', 'enrollment no', 'registration no', 'sr no', 's.no', 'roll', 'id', 'enroll', 'reg', 'pass', 'mem', 'sr','रोल','अनुक्रमांक','क्रमांक','प्रवेश क्रमांक','आईडी'], -1);
           if (iRoll == iName) iRoll = -1;
-          iClass = findCol(['class', 'course', 'batch', 'desig', 'post', 'role', 'purpose','कक्षा','वर्ग','कोर्स','पद'], -1);
-          iFather = findCol(['father', 'parent', 'guardian', 'dept', 'department', 'bureau', 'branch', 'host','पिता','पिताजी','अभिभावक','माता','विभाग'], -1);
-          iDob = findCol(['dob', 'birth', 'joining', 'valid', 'date','जन्म','जन्मतिथि','जन्म दिनांक','दिनांक','तिथि'], -1);
-          iMob = findCol(['mobile', 'phone', 'contact', 'whatsapp', 'cell','मोबाइल','फोन','संपर्क','दूरभाष'], -1);
+          iClass = findCol(['class', 'class name', 'section', 'course', 'batch', 'desig', 'post', 'role', 'purpose','कक्षा','वर्ग','कोर्स','पद','अनुभाग'], -1);
+          iFather = findCol(['father name', 'father', 'parent name', 'parent', 'guardian name', 'guardian','पिता का नाम','पिता','पिताजी','अभिभावक','माता','विभाग'], -1);
+          iDob = findCol(['date of birth', 'dob', 'birth date', 'birth', 'joining', 'valid', 'date','जन्म','जन्मतिथि','जन्म दिनांक','दिनांक','तिथि'], -1);
+          iMob = findCol(['mobile number', 'mobile no', 'phone number', 'contact number', 'mobile', 'phone', 'contact', 'whatsapp', 'cell','मोबाइल','फोन','संपर्क','दूरभाष'], -1);
           iBlood = findCol(['blood', 'b.g', 'bg','रक्त','ब्लड ग्रुप'], -1);
-          iAddr = findCol(['address', 'addr', 'city', 'location', 'village', 'colony','पता','निवास','गांव','ग्राम','शहर'], -1);
+          iAddr = findCol(['residential address', 'home address', 'address', 'addr', 'city', 'location', 'village', 'colony','पता','निवास','गांव','ग्राम','शहर'], -1);
           iPin = findCol(['pin', 'zip', 'postal','पिन','पिनकोड','डाक कोड'], -1);
           iBack = findCol(['back', 'rule', 'note', 'instruction','नोट','टिप्पणी','निर्देश'], -1);
         }
