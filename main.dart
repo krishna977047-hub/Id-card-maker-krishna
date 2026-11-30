@@ -1804,6 +1804,7 @@ class CardDesign {
   int primaryColor;
   int accentColor;
   int orgTextColor;
+  int taglineTextColor;
   int detailsTextColor;
   double orgFontSize;
   double taglineFontSize;
@@ -1896,6 +1897,7 @@ class CardDesign {
     this.primaryColor = 0xFF1E3A8A,
     this.accentColor = 0xFFF59E0B,
     this.orgTextColor = 0xFFFFFFFF,
+    this.taglineTextColor = 0xFFFFFFFF,
     this.detailsTextColor = 0xFF0F172A,
     this.orgFontSize = 10.0,
     this.taglineFontSize = 5.8,
@@ -1988,6 +1990,7 @@ class CardDesign {
         primaryColor: t.primary.value,
         accentColor: t.accent.value,
         orgTextColor: orgTextColor,
+        taglineTextColor: taglineTextColor,
         detailsTextColor: detailsTextColor,
         orgFontSize: orgFontSize,
         taglineFontSize: taglineFontSize,
@@ -2080,6 +2083,7 @@ class CardDesign {
         'primaryColor': primaryColor,
         'accentColor': accentColor,
         'orgTextColor': orgTextColor,
+        'taglineTextColor': taglineTextColor,
         'detailsTextColor': detailsTextColor,
         'orgFontSize': orgFontSize,
         'taglineFontSize': taglineFontSize,
@@ -2174,6 +2178,7 @@ class CardDesign {
         primaryColor: ((m['primaryColor'] ?? 0xFF1E3A8A) as num).toInt(),
         accentColor: ((m['accentColor'] ?? 0xFFF59E0B) as num).toInt(),
         orgTextColor: ((m['orgTextColor'] ?? 0xFFFFFFFF) as num).toInt(),
+        taglineTextColor: ((m['taglineTextColor'] ?? m['orgTextColor'] ?? 0xFFFFFFFF) as num).toInt(),
         detailsTextColor:
             ((m['detailsTextColor'] ?? 0xFF0F172A) as num).toInt(),
         orgFontSize: ((m['orgFontSize'] ?? 10.0) as num).toDouble(),
@@ -3916,7 +3921,7 @@ class PdfEngine {
                     textAlign: pw.TextAlign.center,
                     maxLines: 2,
                     style: pw.TextStyle(
-                        color: orgTxt,
+                        color: PdfColor.fromInt(d.taglineTextColor),
                         lineSpacing: 1.1,
                         letterSpacing: (d.taglineStretchX - 1.0) * 2.4,
                         fontSize: d.tagline.length > 36
@@ -5106,7 +5111,7 @@ class LiveIdCardView extends StatelessWidget {
                                 ? design.taglineFontFamily
                                 : design.fontFamily,
                             TextStyle(
-                                color: orgTxt.withOpacity(0.92),
+                                color: Color(design.taglineTextColor),
                                 height: 1.12,
                                 fontSize: design.tagline.length > 36
                                     ? (design.taglineFontSize * 0.88).clamp(4.8, 8.5).toDouble()
@@ -9695,7 +9700,7 @@ class _MainShellState extends State<MainShell> {
           // Convert Kruti Dev 010 legacy text to Unicode on import.
           // Already-Unicode Hindi and English values remain unchanged.
           name: KrutiDev010.convertIfLegacy(val(iName)),
-          className: KrutiDev010.convertIfLegacy(val(iClass)),
+          // Keep class/course values exactly as supplied in Excel (often English codes).\n          className: val(iClass),
           fatherName: KrutiDev010.convertIfLegacy(val(iFather)),
           dob: val(iDob),
           mobile: val(iMob),
@@ -10942,6 +10947,10 @@ class _MainShellState extends State<MainShell> {
                 (v) => _design.orgFontSize = v),
             _sliderRow('Tagline Font Size', _design.taglineFontSize, 5, 9,
                 (v) => _design.taglineFontSize = v),
+            _colorPickerRow('School Name Text Color', _design.orgTextColor,
+                (c) => _design.orgTextColor = c),
+            _colorPickerRow('Tagline Text Color', _design.taglineTextColor,
+                (c) => _design.taglineTextColor = c),
             _sliderRow('Student Info Font Size', _design.detailsFontSize, 5.5,
                 9.5, (v) => _design.detailsFontSize = v),
             _sliderRow('Vertical Position (Push Down)', _design.detailsYOffset,
