@@ -2966,9 +2966,16 @@ class PdfEngine {
         child = pw.Container(
           width: l.width * sx,
           height: l.height * sy,
-          alignment: pw.Alignment.centerLeft,
+          alignment: l.textAlign == 'center'
+              ? pw.Alignment.center
+              : (l.textAlign == 'right'
+                  ? pw.Alignment.centerRight
+                  : pw.Alignment.centerLeft),
           child: pw.Text(
             l.text,
+            textAlign: l.textAlign == 'center'
+                ? pw.TextAlign.center
+                : (l.textAlign == 'right' ? pw.TextAlign.right : pw.TextAlign.left),
             style: pw.TextStyle(
               font: customFont,
               fontSize: l.fontSize * sx,
