@@ -4105,7 +4105,7 @@ class LiveIdCardView extends StatelessWidget {
                   ? TextAlign.center
                   : (l.textAlign == 'right' ? TextAlign.right : TextAlign.left),
               style: AppFonts.style(
-                l.fontFamily.isNotEmpty ? l.fontFamily : design.fontFamily,
+                design.fontFamily,
                 TextStyle(
                   fontSize: l.fontSize,
                   fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
@@ -10872,12 +10872,6 @@ class _MainShellState extends State<MainShell> {
                                 DropdownMenuItem(value: 'right', child: Text('Right')),
                               ],
                               onChanged: (v) { if (v != null) setState(() => sel.textAlign = v); _saveData(); },
-                            ),
-                            DropdownButtonFormField<String>(
-                              value: AppFonts.families.contains(sel.fontFamily) ? sel.fontFamily : _design.fontFamily,
-                              decoration: const InputDecoration(labelText: 'Layer Font', isDense: true),
-                              items: AppFonts.families.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                              onChanged: (v) { if (v != null) setState(() => sel.fontFamily = v); _saveData(); },
                             ),
                           ],
                           _sliderRow('X Position', sel.x, 0, 320,
