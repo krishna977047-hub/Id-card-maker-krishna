@@ -84,7 +84,7 @@ jobs:
           source = settings.read_text(encoding="utf-8")
           mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           if mirror not in source:
-              source, count = re.subn(r'(repositories\\s*\\{)', r'\\1\\n        ' + mirror, source)
+              source, count = re.subn(r'(repositories\s*\{)', r'\1\n        ' + mirror, source)
               if count < 1:
                   raise SystemExit("Could not add Maven mirror: repositories blocks not found")
           settings.write_text(source, encoding="utf-8")
