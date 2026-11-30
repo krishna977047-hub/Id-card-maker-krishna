@@ -1207,7 +1207,7 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false, double fillOpacity = 1.0]) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false, double fillOpacity = 1.0, String strokeAlignment = 'center']) {
   if (type == 'freehand' || type == 'bezier') {
     final points = nodes ?? const <Offset>[];
     String pathData;
@@ -1238,7 +1238,11 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
     }
     final strokeHex = '#${(fill & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
     final dashArray = dash == 'dashed' ? '6 4' : (dash == 'dotted' ? '1 3' : '');
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="$pathData" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="$cap" stroke-linejoin="$join" ${dashArray.isEmpty ? '' : 'stroke-dasharray="$dashArray"'}/></svg>';
+    final bool canAlign = closed && strokeAlignment != 'center';
+    final String clipShape = '<path d="$pathData" fill-rule="evenodd"/>';
+    final String clipRegion = strokeAlignment == 'inside' ? clipShape : '<path d="M0 0H100V100H0Z $pathData" fill-rule="evenodd"/>';
+    final String clipDef = canAlign ? '<defs><clipPath id="strokeClip">$clipRegion</clipPath></defs>' : '';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$clipDef<path d="$pathData" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="$cap" stroke-linejoin="$join" ${dashArray.isEmpty ? '' : 'stroke-dasharray="$dashArray"'} ${canAlign ? 'clip-path="url(#strokeClip)"' : ''}/></svg>';
   }
   final bool star = type == 'star';
   final int count = star ? 10 : 6;
@@ -1260,7 +1264,10 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   final String fillValue = gradientEnabled ? 'url(#layerGradient)' : fillHex;
   final String opacity = fillOpacity.clamp(0.0, 1.0).toStringAsFixed(3);
   final String defs = gradientEnabled ? (gradientRadial ? '<defs><radialGradient id="layerGradient"><stop offset="0%" stop-color="$fillHex" stop-opacity="$opacity"/><stop offset="100%" stop-color="$gradientHex" stop-opacity="$opacity"/></radialGradient></defs>' : '<defs><linearGradient id="layerGradient" x1="0%" y1="0%" x2="${gradientVertical ? '0%' : '100%'}" y2="${gradientVertical ? '100%' : '0%'}"><stop offset="0%" stop-color="$fillHex" stop-opacity="$opacity"/><stop offset="100%" stop-color="$gradientHex" stop-opacity="$opacity"/></linearGradient></defs>') : '';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}"/></svg>';
+  final String clipShape = '<polygon points="${points.join(' ')}"/>';
+  final String clipRegion = strokeAlignment == 'inside' ? clipShape : '<path d="M0 0H100V100H0Z ${points.join(' ')}" fill-rule="evenodd"/>';
+  final String clipDef = strokeAlignment == 'center' ? '' : '<defs><clipPath id="strokeClip">$clipRegion</clipPath></defs>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs$clipDef<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}" ${strokeAlignment == 'center' ? '' : 'clip-path="url(#strokeClip)"'}/></svg>';
 }
 
 Path _editorFreehandPath(List<Offset> points, double smoothing, [List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false]) {
@@ -1310,7 +1317,8 @@ class _EditorShapePainter extends CustomPainter {
   final bool gradientVertical;
   final bool gradientRadial;
   final double fillOpacity;
-  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false, this.dash = 'solid', this.cap = 'round', this.join = 'round', this.gradientColor = 0xFF2563EB, this.gradientEnabled = false, this.gradientVertical = false, this.gradientRadial = false, this.fillOpacity = 1.0]);
+  final String strokeAlignment;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false, this.dash = 'solid', this.cap = 'round', this.join = 'round', this.gradientColor = 0xFF2563EB, this.gradientEnabled = false, this.gradientVertical = false, this.gradientRadial = false, this.fillOpacity = 1.0, this.strokeAlignment = 'center']);
   @override
   void paint(Canvas canvas, Size size) {
     if (type == 'freehand' || type == 'bezier') {
@@ -1348,6 +1356,10 @@ class _EditorShapePainter extends CustomPainter {
       final paint = Paint()..style = PaintingStyle.stroke..strokeWidth = width..color = Color(strokeColor)
         ..strokeCap = cap == 'butt' ? StrokeCap.butt : (cap == 'square' ? StrokeCap.square : StrokeCap.round)
         ..strokeJoin = join == 'miter' ? StrokeJoin.miter : (join == 'bevel' ? StrokeJoin.bevel : StrokeJoin.round);
+      if (closed && strokeAlignment != 'center') {
+        canvas.save();
+        canvas.clipPath(path, clipOp: strokeAlignment == 'inside' ? ClipOp.intersect : ClipOp.difference);
+      }
       if (dash == 'solid') { canvas.drawPath(path, paint); } else {
         final pattern = dash == 'dotted' ? <double>[0.1, width * 2.4] : <double>[width * 6, width * 4];
         for (final metric in path.computeMetrics()) {
@@ -1360,10 +1372,11 @@ class _EditorShapePainter extends CustomPainter {
           }
         }
       }
+      if (closed && strokeAlignment != 'center') canvas.restore();
     }
   }
   @override
-  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || dash != old.dash || cap != old.cap || join != old.join || gradientColor != old.gradientColor || gradientEnabled != old.gradientEnabled || gradientVertical != old.gradientVertical || gradientRadial != old.gradientRadial || fillOpacity != old.fillOpacity || smoothing != old.smoothing || closed != old.closed || nodes.toString() != old.nodes.toString() || inHandles.toString() != old.inHandles.toString() || outHandles.toString() != old.outHandles.toString();
+  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || dash != old.dash || cap != old.cap || join != old.join || gradientColor != old.gradientColor || gradientEnabled != old.gradientEnabled || gradientVertical != old.gradientVertical || gradientRadial != old.gradientRadial || fillOpacity != old.fillOpacity || strokeAlignment != old.strokeAlignment || smoothing != old.smoothing || closed != old.closed || nodes.toString() != old.nodes.toString() || inHandles.toString() != old.inHandles.toString() || outHandles.toString() != old.outHandles.toString();
 }
 
 class CardLayer {
@@ -1411,6 +1424,7 @@ class CardLayer {
   String strokeDash;
   String strokeCap;
   String strokeJoin;
+  String strokeAlignment;
   double shadowBlur;
   double shadowOffsetX;
   double shadowOffsetY;
@@ -1467,6 +1481,7 @@ class CardLayer {
     this.strokeDash = 'solid',
     this.strokeCap = 'round',
     this.strokeJoin = 'round',
+    this.strokeAlignment = 'center',
     this.shadowBlur = 0.0,
     this.shadowOffsetX = 0.0,
     this.shadowOffsetY = 2.0,
@@ -1524,6 +1539,7 @@ class CardLayer {
         'strokeDash': strokeDash,
         'strokeCap': strokeCap,
         'strokeJoin': strokeJoin,
+        'strokeAlignment': strokeAlignment,
         'shadowBlur': shadowBlur,
         'shadowOffsetX': shadowOffsetX,
         'shadowOffsetY': shadowOffsetY,
@@ -1581,6 +1597,7 @@ class CardLayer {
         strokeDash: ['solid', 'dashed', 'dotted'].contains(m['strokeDash']?.toString()) ? m['strokeDash'].toString() : 'solid',
         strokeCap: ['butt', 'round', 'square'].contains(m['strokeCap']?.toString()) ? m['strokeCap'].toString() : 'round',
         strokeJoin: ['miter', 'round', 'bevel'].contains(m['strokeJoin']?.toString()) ? m['strokeJoin'].toString() : 'round',
+        strokeAlignment: ['inside', 'center', 'outside'].contains(m['strokeAlignment']?.toString()) ? m['strokeAlignment'].toString() : 'center',
         shadowBlur: ((m['shadowBlur'] ?? 0.0) as num).clamp(0.0, 30.0).toDouble(),
         shadowOffsetX: ((m['shadowOffsetX'] ?? 0.0) as num).clamp(-30.0, 30.0).toDouble(),
         shadowOffsetY: ((m['shadowOffsetY'] ?? 2.0) as num).clamp(-30.0, 30.0).toDouble(),
@@ -3440,9 +3457,9 @@ class PdfEngine {
           color: PdfColor.fromInt(l.color),
         );
       } else if (l.type == 'freehand' || l.type == 'bezier') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment)));
       } else if (l.type == 'polygon' || l.type == 'star') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment)));
       } else if (l.type == 'image') {
         final img = _loadLayerImg(l);
         if (img == null) {
@@ -6388,6 +6405,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           DropdownButtonFormField<String>(value: l.strokeDash, decoration: const InputDecoration(labelText: 'Stroke pattern', isDense: true), items: const [DropdownMenuItem(value: 'solid', child: Text('Solid')), DropdownMenuItem(value: 'dashed', child: Text('Dashed')), DropdownMenuItem(value: 'dotted', child: Text('Dotted'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeDash = v); }),
           DropdownButtonFormField<String>(value: l.strokeCap, decoration: const InputDecoration(labelText: 'Stroke cap', isDense: true), items: const [DropdownMenuItem(value: 'butt', child: Text('Butt')), DropdownMenuItem(value: 'round', child: Text('Round')), DropdownMenuItem(value: 'square', child: Text('Square'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeCap = v); }),
           DropdownButtonFormField<String>(value: l.strokeJoin, decoration: const InputDecoration(labelText: 'Stroke join', isDense: true), items: const [DropdownMenuItem(value: 'miter', child: Text('Miter')), DropdownMenuItem(value: 'round', child: Text('Round')), DropdownMenuItem(value: 'bevel', child: Text('Bevel'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeJoin = v); }),
+           if (l.type == 'polygon' || l.type == 'star' || (l.type == 'bezier' && l.closedPath)) DropdownButtonFormField<String>(value: l.strokeAlignment, decoration: const InputDecoration(labelText: 'Stroke alignment', isDense: true), items: const [DropdownMenuItem(value: 'inside', child: Text('Inside')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'outside', child: Text('Outside'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeAlignment = v); }),
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 5, runSpacing: 5, children: [
