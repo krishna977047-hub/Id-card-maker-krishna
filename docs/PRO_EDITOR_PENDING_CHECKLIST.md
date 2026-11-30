@@ -19,7 +19,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 ## 2. Advanced vector/design tools
 - [ ] Freehand pencil/brush with editable stroke width, color and smoothing.
 - [ ] Pen tool with Bezier curves, node selection and handle editing.
-- [ ] Polygon, star, rounded rectangle, custom path and duplicate/reflect tools.
+- [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
+- [ ] Polygon, star, custom path and duplicate/reflect tools.
 - [ ] Fill modes: solid, linear/radial gradient and transparency.
 - [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
