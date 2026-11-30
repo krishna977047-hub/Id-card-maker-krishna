@@ -1197,6 +1197,8 @@ class CardLayer {
   String text;
   double fontSize;
   bool bold;
+  bool italic;
+  bool underline;
   int color;
   int borderColor;
   double borderWidth;
@@ -1220,6 +1222,8 @@ class CardLayer {
     this.text = 'Custom Text',
     this.fontSize = 11.0,
     this.bold = true,
+    this.italic = false,
+    this.underline = false,
     this.color = 0xFF1E3A8A,
     this.borderColor = 0xFFF59E0B,
     this.borderWidth = 0.0,
@@ -1244,6 +1248,8 @@ class CardLayer {
         'text': text,
         'fontSize': fontSize,
         'bold': bold,
+        'italic': italic,
+        'underline': underline,
         'color': color,
         'borderColor': borderColor,
         'borderWidth': borderWidth,
@@ -1268,6 +1274,8 @@ class CardLayer {
         text: m['text']?.toString() ?? 'Custom Text',
         fontSize: ((m['fontSize'] ?? 11.0) as num).toDouble(),
         bold: (m['bold'] ?? true) == true,
+        italic: (m['italic'] ?? false) == true,
+        underline: (m['underline'] ?? false) == true,
         color: ((m['color'] ?? 0xFF1E3A8A) as num).toInt(),
         borderColor: ((m['borderColor'] ?? 0xFFF59E0B) as num).toInt(),
         borderWidth: ((m['borderWidth'] ?? 0.0) as num).toDouble(),
@@ -4137,6 +4145,8 @@ class LiveIdCardView extends StatelessWidget {
                 TextStyle(
                   fontSize: l.fontSize,
                   fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
+                  fontStyle: l.italic ? FontStyle.italic : FontStyle.normal,
+                  decoration: l.underline ? TextDecoration.underline : TextDecoration.none,
                   color: Color(l.color),
                 ),
                 customFontPath: design.customFontPath,
@@ -4195,7 +4205,7 @@ class LiveIdCardView extends StatelessWidget {
               decoration: BoxDecoration(border: Border.all(color: Colors.amber, width: 1.5)),
               child: child,
             ),
-            if (onResizeLayer != null)
+            if (onResizeLayer != null && !l.locked)
               Positioned(
                 right: -7,
                 bottom: -7,
@@ -5268,14 +5278,23 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     final ctrl = TextEditingController(text: '#' + current.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase());
     final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
       title: Text(label),
-      content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'HEX color', hintText: '#RRGGBB')),
+      content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'HEX or RGB', hintText: '#RRGGBB or 255,0,0')),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Apply'))],
     ));
     if (value == null) return;
-    var hex = value.trim().replaceAll('#', '').replaceAll('0x', '');
-    if (hex.length == 6) hex = 'FF' + hex;
-    final parsed = int.tryParse(hex, radix: 16);
-    if (parsed == null || hex.length != 8) {
+    final raw = value.trim();
+    int? parsed;
+    if (raw.contains(',')) {
+      final parts = raw.split(',').map((e) => int.tryParse(e.trim())).toList();
+      if (parts.length == 3 && parts.every((e) => e != null && e >= 0 && e <= 255)) {
+        parsed = 0xFF000000 | (parts[0]! << 16) | (parts[1]! << 8) | parts[2]!;
+      }
+    } else {
+      var hex = raw.replaceAll('#', '').replaceAll('0x', '');
+      if (hex.length == 6) hex = 'FF' + hex;
+      if (hex.length == 8) parsed = int.tryParse(hex, radix: 16);
+    }
+    if (parsed == null) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid color. Use #RRGGBB.')));
       return;
     }
@@ -5401,6 +5420,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             onChanged: (v) { if (v != null) changeLayer((x) => x.fontFamily = v); },
           ),
           SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Bold', style: TextStyle(fontSize: 12)), value: l.bold, onChanged: (v) => changeLayer((x) => x.bold = v)),
+          SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Italic', style: TextStyle(fontSize: 12)), value: l.italic, onChanged: (v) => changeLayer((x) => x.italic = v)),
+          SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Underline', style: TextStyle(fontSize: 12)), value: l.underline, onChanged: (v) => changeLayer((x) => x.underline = v)),
           DropdownButtonFormField<String>(value: l.textAlign, decoration: const InputDecoration(labelText: 'Text alignment', isDense: true),
             items: const [DropdownMenuItem(value: 'left', child: Text('Left')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'right', child: Text('Right'))],
             onChanged: (v) { if (v != null) changeLayer((x) => x.textAlign = v); }),
