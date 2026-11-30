@@ -7761,36 +7761,52 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _exportBulkHdZip() async {
+    final int? dpi = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bulk PNG Export Resolution'),
+        content: const Text('Choose resolution for every card in the ZIP. Higher DPI creates larger files.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 150), child: const Text('150 DPI')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 300), child: const Text('300 DPI')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 450), child: const Text('450 DPI')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 600), child: const Text('600 DPI')),
+        ],
+      ),
+    );
+    if (dpi == null || !mounted) return;
     setState(() {
       _busy = true;
-      _busyText = 'Rendering 300 DPI HD Cards ZIP...';
+      _busyText = 'Rendering $dpi DPI HD Cards ZIP...';
     });
     try {
       final archive = Archive();
       for (int i = 0; i < _students.length; i++) {
         final s = _students[i];
+        if (!mounted) return;
         setState(() =>
-            _busyText = 'Rendering HD Card ${i + 1}/${_students.length}...');
+            _busyText = 'Rendering $dpi DPI Card ${i + 1}/${_students.length}...');
         final pdfBytes =
             await PdfEngine.generateSinglePdf(s, _design, isBack: false);
-        await for (final page in Printing.raster(pdfBytes, dpi: 300)) {
+        await for (final page in Printing.raster(pdfBytes, dpi: dpi.toDouble())) {
           final png = await page.toPng();
           final safeName =
-              '${s.rollNo}_${s.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}.png';
+              '${s.rollNo}_${s.name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_HD_${dpi}DPI.png';
           archive.addFile(ArchiveFile(safeName, png.length, png));
           break;
         }
       }
       final zipBytes = ZipEncoder().encode(archive);
+      if (!mounted) return;
       setState(() => _busy = false);
       if (zipBytes != null) {
         await _saveBytesWithFolderPopup(
             Uint8List.fromList(zipBytes),
-            'Krishna_HD_ID_Cards_300DPI.zip',
-            'Save Bulk 300 DPI HD Cards ZIP');
+            'Krishna_HD_ID_Cards_${dpi}DPI.zip',
+            'Save Bulk $dpi DPI HD Cards ZIP');
       }
     } catch (e) {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
       _toast('ZIP Error: $e');
     }
   }
