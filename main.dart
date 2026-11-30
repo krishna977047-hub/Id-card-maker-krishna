@@ -1207,8 +1207,7 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false,
-    this.gradientRadial = false, bool gradientRadial = false]) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false]) {
   if (type == 'freehand' || type == 'bezier') {
     final points = nodes ?? const <Offset>[];
     String pathData;
@@ -1416,6 +1415,7 @@ class CardLayer {
   bool gradientEnabled;
   int gradientColor;
   bool gradientVertical;
+  bool gradientRadial;
   String imageMask;
 
   CardLayer({
@@ -1469,6 +1469,7 @@ class CardLayer {
     this.gradientEnabled = false,
     this.gradientColor = 0xFF2563EB,
     this.gradientVertical = false,
+    this.gradientRadial = false,
     this.imageMask = 'rectangle',
   });
 
