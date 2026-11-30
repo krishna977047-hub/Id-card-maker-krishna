@@ -66,3 +66,42 @@ jobs:
           path: CardNova-PRO-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+  canvas-engine-spikes:
+    name: Canvas engine spike — ${{ matrix.engine }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: flutter_canvas_editor
+            project_dir: editor_spike/flutter_canvas_editor
+            project_name: cardnova_canvas_spike
+          - engine: canvas_editor_flutter
+            project_dir: editor_spike/canvas_editor_flutter
+            project_name: cardnova_scene_spike
+    defaults:
+      run:
+        working-directory: ${{ matrix.project_dir }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Windows project
+        shell: pwsh
+        run: flutter create --platforms=windows --org com.shreekrishnagraphics --project-name ${{ matrix.project_name }} .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze spike
+        run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Build Windows spike
+        run: flutter build windows --release
