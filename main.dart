@@ -5370,6 +5370,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   }
 
   Widget inspector() {
+    final baseW = design.isHorizontal ? 344.0 : 216.0;
+    final baseH = design.isHorizontal ? 216.0 : 344.0;
     final l = selectedLayer;
     return Container(width: 300, color: const Color(0xFF111827), child: ListView(padding: const EdgeInsets.all(13), children: [
       const Text('OBJECT PROPERTIES', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.amber)),
