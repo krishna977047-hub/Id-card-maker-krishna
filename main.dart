@@ -1208,6 +1208,7 @@ class CardLayer {
   String fontFamily;
   bool visible;
   bool locked;
+  String? groupId;
 
   CardLayer({
     required this.id,
@@ -1233,6 +1234,7 @@ class CardLayer {
     this.fontFamily = '',
     this.visible = true,
     this.locked = false,
+    this.groupId,
   });
 
   Map<String, dynamic> toJson() => {
@@ -1259,6 +1261,7 @@ class CardLayer {
         'fontFamily': fontFamily,
         'visible': visible,
         'locked': locked,
+        'groupId': groupId,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1285,6 +1288,7 @@ class CardLayer {
         fontFamily: m['fontFamily']?.toString() ?? '',
         visible: (m['visible'] ?? true) == true,
         locked: (m['locked'] ?? false) == true,
+        groupId: m['groupId']?.toString(),
       );
 }
 
@@ -4077,6 +4081,7 @@ class LiveIdCardView extends StatelessWidget {
   final CardDesign design;
   final bool showBack;
   final String? selectedLayerId;
+  final Set<String>? selectedLayerIds;
   final void Function(String id)? onSelectLayer;
   final void Function(String id, double dx, double dy)? onDragLayer;
   final void Function(String id, double dx, double dy)? onResizeLayer;
@@ -4087,6 +4092,7 @@ class LiveIdCardView extends StatelessWidget {
     required this.design,
     this.showBack = false,
     this.selectedLayerId,
+    this.selectedLayerIds,
     this.onSelectLayer,
     this.onDragLayer,
     this.onResizeLayer,
@@ -4123,7 +4129,7 @@ class LiveIdCardView extends StatelessWidget {
   List<Widget> _buildLiveLayers(bool isBack) {
     final List<Widget> out = [];
     for (final l in design.layers.where((e) => e.isBack == isBack && e.visible)) {
-      final bool isSel = selectedLayerId == l.id;
+      final bool isSel = selectedLayerIds?.contains(l.id) ?? selectedLayerId == l.id;
       Widget child;
       if (l.type == 'text') {
         child = SizedBox(
@@ -5190,6 +5196,7 @@ class CorelStyleDesignEditorScreen extends StatefulWidget {
 class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScreen> {
   late CardDesign design;
   String? selectedId;
+  final Set<String> selectedIds = <String>{};
   bool showBack = false;
   bool showGrid = true;
   bool snapToGrid = false;
@@ -5224,6 +5231,41 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     setState(() {
       design = CardDesign.fromJson(redoStack.removeLast());
       if (!design.layers.any((e) => e.id == selectedId)) selectedId = null;
+    });
+  }
+
+  void selectLayer(String id) {
+    final layer = design.layers.firstWhere((x) => x.id == id);
+    final groupId = layer.groupId;
+    final groupMembers = groupId == null ? <String>[id] : design.layers.where((x) => x.groupId == groupId).map((x) => x.id).toList();
+    final additive = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
+    setState(() {
+      if (additive) {
+        for (final member in groupMembers) {
+          if (selectedIds.contains(member)) { selectedIds.remove(member); } else { selectedIds.add(member); }
+        }
+        selectedId = selectedIds.isEmpty ? null : selectedIds.last;
+      } else {
+        selectedIds..clear()..addAll(groupMembers);
+        selectedId = id;
+      }
+    });
+  }
+
+  void groupSelection() {
+    if (selectedIds.length < 2) return;
+    recordUndo();
+    final groupId = 'group_' + DateTime.now().microsecondsSinceEpoch.toString();
+    setState(() {
+      for (final layer in design.layers.where((x) => selectedIds.contains(x.id))) { layer.groupId = groupId; }
+    });
+  }
+
+  void ungroupSelection() {
+    if (selectedIds.isEmpty) return;
+    recordUndo();
+    setState(() {
+      for (final layer in design.layers.where((x) => selectedIds.contains(x.id))) { layer.groupId = null; }
     });
   }
 
@@ -5458,12 +5500,13 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       ],
       const Divider(color: Colors.white12, height: 28),
       const Text('LAYERS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.amber)),
+      const Text('Ctrl-click to multi-select • Group / Ungroup from toolbar', style: TextStyle(fontSize: 10, color: Colors.white54)),
       const SizedBox(height: 6),
       ...design.layers.where((x) => x.isBack == showBack).toList().reversed.map((x) => Card(
         color: x.id == selectedId ? const Color(0xFF263B66) : const Color(0xFF1E293B),
         child: ListTile(dense: true, leading: Icon(x.type == 'text' ? Icons.title : x.type == 'image' ? Icons.image : x.type == 'circle' ? Icons.circle_outlined : x.type == 'line' ? Icons.horizontal_rule : Icons.crop_square, size: 18),
           title: Text(x.type == 'text' ? x.text : x.type.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-          onTap: () => setState(() => selectedId = x.id),
+          onTap: () => selectLayer(x.id),
           trailing: SizedBox(width: 76, child: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(tooltip: x.visible ? 'Hide layer' : 'Show layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.visible = !x.visible); }, icon: Icon(x.visible ? Icons.visibility : Icons.visibility_off, size: 16)),
             IconButton(tooltip: x.locked ? 'Unlock layer' : 'Lock layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.locked = !x.locked); }, icon: Icon(x.locked ? Icons.lock : Icons.lock_open, size: 16)),
@@ -5489,12 +5532,14 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         ]),
       body: Row(children: [
         Container(width: 78, color: const Color(0xFF111827), padding: const EdgeInsets.all(7), child: SingleChildScrollView(child: Column(children: [
-          tool(Icons.mouse, 'Select', () => setState(() => selectedId = null)),
+          tool(Icons.mouse, 'Select', () => setState(() { selectedId = null; selectedIds.clear(); })),
           tool(Icons.title, 'Text', () => addLayer('text')),
           tool(Icons.crop_square, 'Rectangle', () => addLayer('rect')),
           tool(Icons.circle_outlined, 'Circle', () => addLayer('circle')),
           tool(Icons.horizontal_rule, 'Line', () => addLayer('line')),
           tool(Icons.image_outlined, 'Image', addImage),
+          tool(Icons.group_work, 'Group', groupSelection),
+          tool(Icons.workspaces_outline, 'Ungroup', ungroupSelection),
         ]))),
         Expanded(child: Column(children: [
           Container(height: 48, color: const Color(0xFF0F172A), padding: const EdgeInsets.symmetric(horizontal: 14), child: Row(children: [
@@ -5506,7 +5551,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             IconButton(tooltip: 'Snap to grid', onPressed: () => setState(() => snapToGrid = !snapToGrid), icon: Icon(Icons.grid_4x4, color: snapToGrid ? Colors.amber : Colors.white54)),
             SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('Front')), ButtonSegment(value: true, label: Text('Back'))], selected: {showBack}, onSelectionChanged: (v) => setState(() => showBack = v.first), showSelectedIcon: false),
             const SizedBox(width: 12),
-            Text(design.layers.length.toString() + ' objects', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+            Text(design.layers.length.toString() + ' objects • ' + selectedIds.length.toString() + ' selected', style: const TextStyle(fontSize: 11, color: Colors.white60)),
           ])),
           Expanded(child: LayoutBuilder(builder: (context, c) {
             final displayH = math.min(math.max(180.0, c.maxHeight - 36), 610.0).toDouble();
@@ -5515,18 +5560,24 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox(width: baseW * scale, height: displayH, child: Stack(children: [
                   LiveIdCardView(
-                  student: widget.sampleStudent, design: design, showBack: showBack, selectedLayerId: selectedId,
-                  onSelectLayer: (id) => setState(() => selectedId = id),
+                  student: widget.sampleStudent, design: design, showBack: showBack, selectedLayerId: selectedId, selectedLayerIds: selectedIds,
+                  onSelectLayer: selectLayer,
                   onDragLayer: (id, dx, dy) {
                     final i = design.layers.indexWhere((x) => x.id == id);
                     if (i < 0) return;
+                    final movingIds = selectedIds.contains(id) ? selectedIds.toList() : <String>[id];
                     setState(() {
                       selectedId = id;
-                      var nx = design.layers[i].x + dx / scale;
-                      var ny = design.layers[i].y + dy / scale;
-                      if (snapToGrid) { nx = (nx / 5).round() * 5.0; ny = (ny / 5).round() * 5.0; }
-                      design.layers[i].x = nx.clamp(0.0, baseW).toDouble();
-                      design.layers[i].y = ny.clamp(0.0, baseH).toDouble();
+                      selectedIds..clear()..addAll(movingIds);
+                      for (final movingId in movingIds) {
+                        final layer = design.layers.firstWhere((x) => x.id == movingId);
+                        if (layer.locked) continue;
+                        var nx = layer.x + dx / scale;
+                        var ny = layer.y + dy / scale;
+                        if (snapToGrid) { nx = (nx / 5).round() * 5.0; ny = (ny / 5).round() * 5.0; }
+                        layer.x = nx.clamp(0.0, baseW).toDouble();
+                        layer.y = ny.clamp(0.0, baseH).toDouble();
+                      }
                     });
                   },
                   onResizeLayer: (id, dx, dy) {
