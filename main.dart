@@ -1360,6 +1360,10 @@ class CardLayer {
   double imageCropY;
   bool lockAspectRatio;
   String strokeDash;
+  double shadowBlur;
+  double shadowOffsetX;
+  double shadowOffsetY;
+  int shadowColor;
 
   CardLayer({
     required this.id,
@@ -1403,6 +1407,10 @@ class CardLayer {
     this.imageCropY = 0.5,
     this.lockAspectRatio = false,
     this.strokeDash = 'solid',
+    this.shadowBlur = 0.0,
+    this.shadowOffsetX = 0.0,
+    this.shadowOffsetY = 2.0,
+    this.shadowColor = 0x66000000,
   });
 
   Map<String, dynamic> toJson() => {
@@ -1447,6 +1455,10 @@ class CardLayer {
         'imageCropY': imageCropY,
         'lockAspectRatio': lockAspectRatio,
         'strokeDash': strokeDash,
+        'shadowBlur': shadowBlur,
+        'shadowOffsetX': shadowOffsetX,
+        'shadowOffsetY': shadowOffsetY,
+        'shadowColor': shadowColor,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1491,6 +1503,10 @@ class CardLayer {
         imageCropY: ((m['imageCropY'] ?? 0.5) as num).clamp(0.0, 1.0).toDouble(),
         lockAspectRatio: (m['lockAspectRatio'] ?? false) == true,
         strokeDash: ['solid', 'dashed', 'dotted'].contains(m['strokeDash']?.toString()) ? m['strokeDash'].toString() : 'solid',
+        shadowBlur: ((m['shadowBlur'] ?? 0.0) as num).clamp(0.0, 30.0).toDouble(),
+        shadowOffsetX: ((m['shadowOffsetX'] ?? 0.0) as num).clamp(-30.0, 30.0).toDouble(),
+        shadowOffsetY: ((m['shadowOffsetY'] ?? 2.0) as num).clamp(-30.0, 30.0).toDouble(),
+        shadowColor: ((m['shadowColor'] ?? 0x66000000) as num).toInt(),
       );
 }
 
@@ -3296,6 +3312,7 @@ class PdfEngine {
           decoration: pw.BoxDecoration(
             color: PdfColor.fromInt(l.color),
             borderRadius: pw.BorderRadius.circular(l.borderRadius * sx),
+            boxShadow: l.shadowBlur > 0 ? [pw.BoxShadow(color: PdfColor.fromInt(l.shadowColor), blurRadius: l.shadowBlur * sx, offset: PdfPoint(l.shadowOffsetX * sx, l.shadowOffsetY * sy))] : null,
             border: l.borderWidth > 0
                 ? pw.Border.all(
                     color: PdfColor.fromInt(l.borderColor),
@@ -3310,6 +3327,7 @@ class PdfEngine {
           decoration: pw.BoxDecoration(
             color: PdfColor.fromInt(l.color),
             shape: pw.BoxShape.circle,
+            boxShadow: l.shadowBlur > 0 ? [pw.BoxShadow(color: PdfColor.fromInt(l.shadowColor), blurRadius: l.shadowBlur * sx, offset: PdfPoint(l.shadowOffsetX * sx, l.shadowOffsetY * sy))] : null,
             border: l.borderWidth > 0
                 ? pw.Border.all(
                     color: PdfColor.fromInt(l.borderColor),
@@ -4457,6 +4475,7 @@ class LiveIdCardView extends StatelessWidget {
           decoration: BoxDecoration(
             color: Color(l.color),
             borderRadius: BorderRadius.circular(l.borderRadius),
+            boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
                 ? Border.all(color: Color(l.borderColor), width: l.borderWidth)
                 : null,
@@ -4469,6 +4488,7 @@ class LiveIdCardView extends StatelessWidget {
           decoration: BoxDecoration(
             color: Color(l.color),
             shape: BoxShape.circle,
+            boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
                 ? Border.all(color: Color(l.borderColor), width: l.borderWidth)
                 : null,
@@ -6098,6 +6118,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         ]),
         slider('Rotation', l.rotation, -180, 180, (v) => setState(() => l.rotation = v)),
         slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
+        if (l.type == 'rect' || l.type == 'circle') ...[
+          slider('Shadow blur', l.shadowBlur, 0, 30, (v) => setState(() => l.shadowBlur = v)),
+          slider('Shadow X offset', l.shadowOffsetX, -30, 30, (v) => setState(() => l.shadowOffsetX = v)),
+          slider('Shadow Y offset', l.shadowOffsetY, -30, 30, (v) => setState(() => l.shadowOffsetY = v)),
+        ],
         const Divider(color: Colors.white12),
         colors('Fill / Text color', l.color, (c) => l.color = c),
         if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star') ...[
