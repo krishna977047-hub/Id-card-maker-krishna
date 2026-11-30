@@ -4246,6 +4246,8 @@ class LiveIdCardView extends StatelessWidget {
   final void Function(String id)? onSelectLayer;
   final void Function(String id, double dx, double dy)? onDragLayer;
   final void Function(String id, double dx, double dy)? onResizeLayer;
+  final void Function(String id, int nodeIndex, double dx, double dy)? onNodeDrag;
+  final void Function(String id)? onNodeEditStart;
 
   const LiveIdCardView({
     super.key,
@@ -4257,6 +4259,8 @@ class LiveIdCardView extends StatelessWidget {
     this.onSelectLayer,
     this.onDragLayer,
     this.onResizeLayer,
+    this.onNodeDrag,
+    this.onNodeEditStart,
   });
 
   File? _validFile(String? path) {
@@ -4350,7 +4354,31 @@ class LiveIdCardView extends StatelessWidget {
           color: Color(l.color),
         );
       } else if (l.type == 'polygon' || l.type == 'star') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth, l.customNodes)));
+        child = SizedBox(
+          width: l.width,
+          height: l.height,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth, l.customNodes))),
+            if (isSel && onNodeDrag != null && l.customNodes.length >= 3)
+              for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++)
+                Positioned(
+                  left: l.customNodes[nodeIndex].dx * l.width - 7,
+                  top: l.customNodes[nodeIndex].dy * l.height - 7,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: (_) => onNodeEditStart?.call(l.id),
+                    onPanUpdate: (d) => onNodeDrag?.call(l.id, nodeIndex, d.delta.dx, d.delta.dy),
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.precise,
+                      child: Container(
+                        width: 14, height: 14,
+                        decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: Colors.deepOrange, width: 2), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)]),
+                      ),
+                    ),
+                  ),
+                ),
+          ]),
+        );
       } else if (l.type == 'image') {
         final f = _validFile(l.imagePath);
         child = f != null
@@ -6034,6 +6062,20 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                         layer.x = nx.clamp(0.0, baseW).toDouble();
                         layer.y = ny.clamp(0.0, baseH).toDouble();
                       }
+                    });
+                  },
+                  onNodeEditStart: (id) { recordUndo(); },
+                  onNodeDrag: (id, nodeIndex, dx, dy) {
+                    final layer = design.layers.firstWhere((x) => x.id == id, orElse: () => design.layers.first);
+                    if (layer.id != id || nodeIndex < 0 || nodeIndex >= layer.customNodes.length) return;
+                    setState(() {
+                      selectedId = id;
+                      selectedIds..clear()..add(id);
+                      final old = layer.customNodes[nodeIndex];
+                      layer.customNodes[nodeIndex] = Offset(
+                        (old.dx + dx / (scale * layer.width)).clamp(0.0, 1.0).toDouble(),
+                        (old.dy + dy / (scale * layer.height)).clamp(0.0, 1.0).toDouble(),
+                      );
                     });
                   },
                   onResizeLayer: (id, dx, dy) {
