@@ -11661,6 +11661,60 @@ class _MainShellState extends State<MainShell> {
                             _sliderRow('Font Size', sel.fontSize, 6, 30,
                                 (v) => sel.fontSize = v),
                             DropdownButtonFormField<String>(
+                              value: AppFonts.families.contains(sel.fontFamily)
+                                  ? sel.fontFamily
+                                  : (AppFonts.families.contains(_design.fontFamily)
+                                      ? _design.fontFamily
+                                      : 'Poppins'),
+                              decoration: const InputDecoration(
+                                  labelText: 'Font Family', isDense: true),
+                              items: AppFonts.families
+                                  .map((font) => DropdownMenuItem(
+                                        value: font,
+                                        child: Text(font,
+                                            style: AppFonts.style(
+                                                font,
+                                                const TextStyle(fontSize: 12))),
+                                      ))
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() => sel.fontFamily = v);
+                                  _saveData();
+                                }
+                              },
+                            ),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 2,
+                              children: [
+                                FilterChip(
+                                  label: const Text('Bold'),
+                                  selected: sel.bold,
+                                  onSelected: (v) {
+                                    setState(() => sel.bold = v);
+                                    _saveData();
+                                  },
+                                ),
+                                FilterChip(
+                                  label: const Text('Italic'),
+                                  selected: sel.italic,
+                                  onSelected: (v) {
+                                    setState(() => sel.italic = v);
+                                    _saveData();
+                                  },
+                                ),
+                                FilterChip(
+                                  label: const Text('Underline'),
+                                  selected: sel.underline,
+                                  onSelected: (v) {
+                                    setState(() => sel.underline = v);
+                                    _saveData();
+                                  },
+                                ),
+                              ],
+                            ),
+                            DropdownButtonFormField<String>(
                               value: sel.textAlign,
                               decoration: const InputDecoration(labelText: 'Text Alignment', isDense: true),
                               items: const [
