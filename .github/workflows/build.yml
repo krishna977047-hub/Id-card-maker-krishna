@@ -36,6 +36,39 @@ jobs:
           if [ -f "main.dart" ]; then cp main.dart lib/main.dart; fi
           flutter create --platforms=android --org com.shreekrishnagraphics --project-name krishna_id_maker .
 
+      - name: Configure Android SDK and ML Kit OCR dependencies
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("android/app/build.gradle.kts")
+          if not gradle.exists():
+              raise SystemExit("Expected android/app/build.gradle.kts was not generated")
+
+          s = gradle.read_text(encoding="utf-8")
+          if re.search(r'compileSdk\s*=\s*flutter\.compileSdkVersion', s):
+              s = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', s, count=1)
+          elif re.search(r'compileSdk\s*=\s*\d+', s):
+              s = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', s, count=1)
+          else:
+              raise SystemExit("Could not find compileSdk declaration in generated Gradle file")
+
+          deps = '''
+          dependencies {
+              // ML Kit script models referenced by google_mlkit_text_recognition.
+              implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+              implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+              implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+              implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+          }
+          '''
+          if "text-recognition-devanagari" not in s:
+              s += "\\n" + deps
+          gradle.write_text(s, encoding="utf-8")
+          print("Configured compileSdk 36 and ML Kit language models.")
+          PY
+
       - name: Set Android App Name (CardNova PRO) & Enable Auto-Backup
         run: |
           sed -i 's/android:label="[^"]*"/android:label="CardNova PRO"/g' android/app/src/main/AndroidManifest.xml
