@@ -6368,9 +6368,9 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
               if (targets.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select one or more objects first.'))); return; }
               var left = targets.first.x, top = targets.first.y;
               var right = targets.first.x + targets.first.width, bottom = targets.first.y + targets.first.height;
-              for (final item in targets.skip(1)) { left = math.min(left, item.x); top = math.min(top, item.y); right = math.max(right, item.x + item.width); bottom = math.max(bottom, item.y + item.height); }
+              for (final item in targets.skip(1)) { left = math.min(left, item.x).toDouble(); top = math.min(top, item.y).toDouble(); right = math.max(right, item.x + item.width).toDouble(); bottom = math.max(bottom, item.y + item.height).toDouble(); }
               final boundsW = math.max(1.0, right - left), boundsH = math.max(1.0, bottom - top);
-              setState(() => canvasZoom = math.min(2.0, math.max(0.5, math.min(300.0 / boundsW, 500.0 / boundsH) * 0.8)));
+              setState(() => canvasZoom = math.min(2.0, math.max(0.5, math.min(300.0 / boundsW, 500.0 / boundsH) * 0.8)).toDouble());
             }, icon: const Icon(Icons.center_focus_strong, size: 17)),
             IconButton(tooltip: 'Zoom out', onPressed: () => setState(() => canvasZoom = (canvasZoom - 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_out, size: 18)),
             Text('${(canvasZoom * 100).round()}%', style: const TextStyle(fontSize: 10, color: Colors.white70)),
