@@ -5143,6 +5143,284 @@ class _DesignLibraryScreenState extends State<DesignLibraryScreen> {
   }
 }
 
+// ======================= COREL-STYLE DESKTOP DESIGN EDITOR =======================
+
+class CorelStyleDesignEditorScreen extends StatefulWidget {
+  final CardDesign initialDesign;
+  final Student sampleStudent;
+  const CorelStyleDesignEditorScreen({super.key, required this.initialDesign, required this.sampleStudent});
+  @override
+  State<CorelStyleDesignEditorScreen> createState() => _CorelStyleDesignEditorScreenState();
+}
+
+class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScreen> {
+  late CardDesign design;
+  String? selectedId;
+  bool showBack = false;
+  final List<Map<String, dynamic>> undoStack = [];
+  final List<Map<String, dynamic>> redoStack = [];
+
+  @override
+  void initState() {
+    super.initState();
+    design = CardDesign.fromJson(Map<String, dynamic>.from(widget.initialDesign.toJson()));
+  }
+
+  Map<String, dynamic> snapshot() => jsonDecode(jsonEncode(design.toJson())) as Map<String, dynamic>;
+  void recordUndo() {
+    undoStack.add(snapshot());
+    if (undoStack.length > 50) undoStack.removeAt(0);
+    redoStack.clear();
+  }
+
+  void undo() {
+    if (undoStack.isEmpty) return;
+    redoStack.add(snapshot());
+    setState(() {
+      design = CardDesign.fromJson(undoStack.removeLast());
+      if (!design.layers.any((e) => e.id == selectedId)) selectedId = null;
+    });
+  }
+
+  void redo() {
+    if (redoStack.isEmpty) return;
+    undoStack.add(snapshot());
+    setState(() {
+      design = CardDesign.fromJson(redoStack.removeLast());
+      if (!design.layers.any((e) => e.id == selectedId)) selectedId = null;
+    });
+  }
+
+  CardLayer? get selectedLayer {
+    final i = design.layers.indexWhere((e) => e.id == selectedId);
+    return i < 0 ? null : design.layers[i];
+  }
+
+  void addLayer(String type, {String? imagePath}) {
+    recordUndo();
+    final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final layer = CardLayer(
+      id: id, type: type, isBack: showBack, x: 42, y: 72,
+      width: type == 'line' ? 120 : (type == 'circle' ? 58 : 112),
+      height: type == 'line' ? 3 : (type == 'circle' ? 58 : 36),
+      text: type == 'text' ? 'Your Text' : '',
+      color: type == 'text' ? design.detailsTextColor : design.accentColor,
+      borderColor: design.primaryColor,
+      borderWidth: type == 'rect' || type == 'circle' ? 1.5 : 0,
+      imagePath: imagePath,
+    );
+    setState(() { design.layers.add(layer); selectedId = id; });
+  }
+
+  Future<void> addImage() async {
+    final picked = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false);
+    if (picked == null || picked.files.isEmpty) return;
+    final path = picked.files.single.path;
+    if (path != null && path.isNotEmpty) addLayer('image', imagePath: path);
+  }
+
+  Future<void> saveCopy() async {
+    final ctrl = TextEditingController(text: 'My Design Copy');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save as New Design'),
+        content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'Design name')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Save Copy')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    Navigator.pop(context, {'name': name.trim(), 'design': design.toJson()});
+  }
+
+  void changeLayer(void Function(CardLayer) action) {
+    final l = selectedLayer;
+    if (l == null) return;
+    recordUndo();
+    setState(() => action(l));
+  }
+
+  void deleteLayer() {
+    if (selectedId == null) return;
+    recordUndo();
+    setState(() { design.layers.removeWhere((e) => e.id == selectedId); selectedId = null; });
+  }
+
+  void duplicateLayer() {
+    final l = selectedLayer;
+    if (l == null) return;
+    recordUndo();
+    final copy = CardLayer.fromJson(l.toJson());
+    copy.id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
+    copy.x = (copy.x + 10).clamp(0.0, 330.0);
+    copy.y = (copy.y + 10).clamp(0.0, 330.0);
+    setState(() { design.layers.add(copy); selectedId = copy.id; });
+  }
+
+  void reorderLayer(int direction) {
+    final i = design.layers.indexWhere((e) => e.id == selectedId);
+    if (i < 0) return;
+    final n = (i + direction).clamp(0, design.layers.length - 1);
+    if (i == n) return;
+    recordUndo();
+    setState(() { final item = design.layers.removeAt(i); design.layers.insert(n, item); });
+  }
+
+  Widget tool(IconData icon, String label, VoidCallback action) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: InkWell(
+      onTap: action,
+      child: Container(
+        width: 64, padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 3),
+        decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white12)),
+        child: Column(children: [Icon(icon, size: 21), const SizedBox(height: 4), Text(label, style: const TextStyle(fontSize: 9), textAlign: TextAlign.center)]),
+      ),
+    ),
+  );
+
+  Widget slider(String label, double value, double min, double max, ValueChanged<double> changed) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+        Text(value.toStringAsFixed(1), style: const TextStyle(fontSize: 11, color: Colors.amber)),
+      ]),
+      Slider(value: value.clamp(min, max).toDouble(), min: min, max: max, onChangeStart: (_) => recordUndo(), onChanged: changed),
+    ],
+  );
+
+  Widget colors(String label, int current, ValueChanged<int> onPick) {
+    const palette = [0xFF0F172A,0xFFFFFFFF,0xFF1E3A8A,0xFF2563EB,0xFF0D9488,0xFF16A34A,0xFFDC2626,0xFFF59E0B,0xFF9333EA,0xFFEC4899,0xFF64748B,0xFF000000];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 7, runSpacing: 7, children: palette.map((c) => InkWell(
+        onTap: () { recordUndo(); setState(() => onPick(c)); },
+        child: Container(width: 23, height: 23, decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle, border: Border.all(color: current == c ? Colors.amber : Colors.white38, width: current == c ? 2.5 : 1)),
+      )).toList()),
+    ]);
+  }
+
+  Widget inspector() {
+    final l = selectedLayer;
+    return Container(width: 300, color: const Color(0xFF111827), child: ListView(padding: const EdgeInsets.all(13), children: [
+      const Text('OBJECT PROPERTIES', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.amber)),
+      const SizedBox(height: 10),
+      if (l == null)
+        const Text('Select an object on the card or from Layers to edit it.', style: TextStyle(color: Colors.white60, fontSize: 12))
+      else ...[
+        Text(l.type.toUpperCase() + (l.isBack ? ' • BACK' : ' • FRONT'), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+        if (l.type == 'text') ...[
+          const SizedBox(height: 8),
+          TextFormField(key: ValueKey('editor_' + l.id), initialValue: l.text, minLines: 1, maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Text content', isDense: true, border: OutlineInputBorder()),
+            onChanged: (v) { recordUndo(); setState(() => l.text = v); }),
+          slider('Font size', l.fontSize, 5, 34, (v) => setState(() => l.fontSize = v)),
+          SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Bold', style: TextStyle(fontSize: 12)), value: l.bold, onChanged: (v) => changeLayer((x) => x.bold = v)),
+          DropdownButtonFormField<String>(value: l.textAlign, decoration: const InputDecoration(labelText: 'Text alignment', isDense: true),
+            items: const [DropdownMenuItem(value: 'left', child: Text('Left')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'right', child: Text('Right'))],
+            onChanged: (v) { if (v != null) changeLayer((x) => x.textAlign = v); }),
+        ],
+        slider('X position', l.x, 0, 330, (v) => setState(() => l.x = v)),
+        slider('Y position', l.y, 0, 330, (v) => setState(() => l.y = v)),
+        slider('Width', l.width, 8, 340, (v) => setState(() => l.width = v)),
+        slider('Height', l.height, 2, 230, (v) => setState(() => l.height = v)),
+        slider('Rotation', l.rotation, -180, 180, (v) => setState(() => l.rotation = v)),
+        slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
+        const Divider(color: Colors.white12),
+        colors('Fill / Text color', l.color, (c) => l.color = c),
+        if (l.type == 'rect' || l.type == 'circle') ...[
+          slider('Border thickness', l.borderWidth, 0, 10, (v) => setState(() => l.borderWidth = v)),
+          colors('Border color', l.borderColor, (c) => l.borderColor = c),
+        ],
+        const SizedBox(height: 10),
+        Wrap(spacing: 5, runSpacing: 5, children: [
+          OutlinedButton.icon(onPressed: duplicateLayer, icon: const Icon(Icons.copy, size: 14), label: const Text('Duplicate')),
+          OutlinedButton.icon(onPressed: () => reorderLayer(1), icon: const Icon(Icons.flip_to_front, size: 14), label: const Text('Forward')),
+          OutlinedButton.icon(onPressed: () => reorderLayer(-1), icon: const Icon(Icons.flip_to_back, size: 14), label: const Text('Backward')),
+          OutlinedButton.icon(onPressed: () => changeLayer((x) => x.isBack = !x.isBack), icon: const Icon(Icons.swap_horiz, size: 14), label: const Text('Move side')),
+          OutlinedButton.icon(onPressed: deleteLayer, icon: const Icon(Icons.delete_outline, size: 14), label: const Text('Delete')),
+        ]),
+      ],
+      const Divider(color: Colors.white12, height: 28),
+      const Text('LAYERS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.amber)),
+      const SizedBox(height: 6),
+      ...design.layers.where((x) => x.isBack == showBack).toList().reversed.map((x) => Card(
+        color: x.id == selectedId ? const Color(0xFF263B66) : const Color(0xFF1E293B),
+        child: ListTile(dense: true, leading: Icon(x.type == 'text' ? Icons.title : x.type == 'image' ? Icons.image : x.type == 'circle' ? Icons.circle_outlined : x.type == 'line' ? Icons.horizontal_rule : Icons.crop_square, size: 18),
+          title: Text(x.type == 'text' ? x.text : x.type.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+          onTap: () => setState(() => selectedId = x.id)),
+      )),
+    ]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = design.isHorizontal;
+    final baseW = horizontal ? 344.0 : 216.0;
+    final baseH = horizontal ? 216.0 : 344.0;
+    return Scaffold(
+      backgroundColor: const Color(0xFF090E1A),
+      appBar: AppBar(backgroundColor: const Color(0xFF111827), title: const Text('CardNova PRO • Design Editor', style: TextStyle(fontSize: 16)),
+        actions: [
+          IconButton(tooltip: 'Undo', onPressed: undoStack.isEmpty ? null : undo, icon: const Icon(Icons.undo)),
+          IconButton(tooltip: 'Redo', onPressed: redoStack.isEmpty ? null : redo, icon: const Icon(Icons.redo)),
+          const SizedBox(width: 8),
+          FilledButton.icon(onPressed: saveCopy, icon: const Icon(Icons.save_as, size: 17), label: const Text('Save as New Design')),
+          const SizedBox(width: 12),
+        ]),
+      body: Row(children: [
+        Container(width: 78, color: const Color(0xFF111827), padding: const EdgeInsets.all(7), child: SingleChildScrollView(child: Column(children: [
+          tool(Icons.mouse, 'Select', () => setState(() => selectedId = null)),
+          tool(Icons.title, 'Text', () => addLayer('text')),
+          tool(Icons.crop_square, 'Rectangle', () => addLayer('rect')),
+          tool(Icons.circle_outlined, 'Circle', () => addLayer('circle')),
+          tool(Icons.horizontal_rule, 'Line', () => addLayer('line')),
+          tool(Icons.image_outlined, 'Image', addImage),
+        ]))),
+        Expanded(child: Column(children: [
+          Container(height: 48, color: const Color(0xFF0F172A), padding: const EdgeInsets.symmetric(horizontal: 14), child: Row(children: [
+            const Icon(Icons.badge_outlined, size: 18, color: Colors.amber),
+            const SizedBox(width: 8),
+            Text(horizontal ? 'HORIZONTAL ID CARD' : 'VERTICAL ID CARD', style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.bold)),
+            const Spacer(),
+            SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('Front')), ButtonSegment(value: true, label: Text('Back'))], selected: {showBack}, onSelectionChanged: (v) => setState(() => showBack = v.first), showSelectedIcon: false),
+            const SizedBox(width: 12),
+            Text(design.layers.length.toString() + ' objects', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+          ])),
+          Expanded(child: LayoutBuilder(builder: (context, c) {
+            final displayH = math.min(math.max(180.0, c.maxHeight - 36), 610.0);
+            final scale = displayH / baseH;
+            return Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(width: baseW * scale, height: displayH, child: LiveIdCardView(
+                  student: widget.sampleStudent, design: design, showBack: showBack, selectedLayerId: selectedId,
+                  onSelectLayer: (id) => setState(() => selectedId = id),
+                  onDragLayer: (id, dx, dy) {
+                    final i = design.layers.indexWhere((x) => x.id == id);
+                    if (i < 0) return;
+                    setState(() {
+                      selectedId = id;
+                      design.layers[i].x = (design.layers[i].x + dx / scale).clamp(0.0, baseW);
+                      design.layers[i].y = (design.layers[i].y + dy / scale).clamp(0.0, baseH);
+                    });
+                  },
+                )),
+                const SizedBox(height: 8),
+                const Text('Drag objects to move • Select an object to edit properties', style: TextStyle(fontSize: 10, color: Colors.white54)),
+              ]),
+            ));
+          })),
+        ])),
+        inspector(),
+      ]),
+    );
+  }
+}
+
 // ======================= BULK PHOTO CANDIDATE HELPER =======================
 
 class _PickedPhotoItem {
@@ -5937,6 +6215,38 @@ class _MainShellState extends State<MainShell> {
     } else {
       _toast('Pehle Logo ya Sign upload karein.');
     }
+  }
+
+  Future<void> _openCorelStyleEditor() async {
+    final sourceCopy = CardDesign.fromJson(
+      Map<String, dynamic>.from(_design.toJson()),
+    );
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CorelStyleDesignEditorScreen(
+          initialDesign: sourceCopy,
+          sampleStudent: _currentStudent,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final savedDesign = CardDesign.fromJson(
+      Map<String, dynamic>.from(result['design'] as Map),
+    );
+    final designName = result['name']?.toString().trim();
+    if (designName == null || designName.isEmpty) return;
+    setState(() {
+      _design = savedDesign;
+      _selectedLayerId = null;
+      _savedTemplates.insert(0, {
+        'id': DateTime.now().millisecondsSinceEpoch.toString(),
+        'name': designName,
+        'design': savedDesign.toJson(),
+      });
+    });
+    _saveData();
+    _toast('"' + designName + '" saved as a new design. Original template is unchanged.');
   }
 
   Future<void> _open200DesignsGallery() async {
@@ -10794,6 +11104,18 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
             ],
+          ),
+        if (_isDesktop)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.design_services),
+                label: const Text('Open Full CorelDRAW-Style Design Editor'),
+                onPressed: _openCorelStyleEditor,
+              ),
+            ),
           ),
         if (_isDesktop)
           ExpansionTile(
