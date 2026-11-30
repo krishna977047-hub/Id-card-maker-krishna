@@ -3280,7 +3280,7 @@ class PdfEngine {
         padding: const pw.EdgeInsets.all(1.2),
         decoration: pw.BoxDecoration(
           color: PdfColors.white,
-          border: pw.Border.all(color: accent, width: 1.6),
+          border: pw.Border.all(color: PdfColor.fromInt(d.photoBorderColor), width: d.customPhotoBorderWidth),
           borderRadius: pw.BorderRadius.circular(radius),
         ),
         child: photoImg != null
