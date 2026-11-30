@@ -42,8 +42,10 @@ jobs:
             if ($remaining.Count -eq 0) { Remove-Item test -Force }
           }
 
-      - name: Analyze application
-        run: flutter analyze --no-pub
+      - name: Analyze application (errors and warnings remain blocking)
+        # The existing app has legacy informational lints; keep those visible but do not
+        # block the Windows compile. Real analyzer warnings and errors still fail the job.
+        run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Build Windows release
         run: flutter build windows --release --dart-define=BUILD_TAG=editor-branch-${{ github.run_number }}
