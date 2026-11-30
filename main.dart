@@ -1114,6 +1114,9 @@ class TemplateCatalog {
 /// Kruti Dev 010 legacy ASCII -> Unicode Devanagari.
 /// Mapping adapted from enanju/Kruti-Dev-Unicode (MIT); special matra/reph
 /// reordering follows the same converter's published implementation.
+
+/// Kruti Dev 010 legacy ASCII -> Unicode Devanagari.
+/// Mapping adapted from enanju/Kruti-Dev-Unicode (MIT).
 class KrutiDev010 {
   static const List<String> _krutiKeys = <String>[
     "ñ",
@@ -1281,7 +1284,8 @@ class KrutiDev010 {
     "O",
     "'k",
     "'",
-    "k',\n        '",
+    "\"k",
+    "\"",
     "l",
     "Lk",
     "L",
@@ -1348,7 +1352,8 @@ class KrutiDev010 {
     "a",
     "र्द्ध",
     "Z",
-    "',\n        '",
+    "\"",
+    "\"",
     "'",
     "'",
     "०",
@@ -1569,12 +1574,15 @@ class KrutiDev010 {
   ];
 
   static bool looksLikeLegacy(String value) {
-    if (value.trim().isEmpty || RegExp(r'[\\u0900-\\u097F]').hasMatch(value)) return false;
+    if (value.trim().isEmpty || RegExp(r'[\u0900-\u097F]').hasMatch(value)) return false;
     final letters = RegExp(r'[A-Za-z]').allMatches(value).length;
     if (letters < 2) return false;
-    final compact = value.replaceAll(RegExp(r'\\s+'), '');
-    final signatures = RegExp(r'(vk|dq|Jh|iz|fo|xk|;|f[bcdfghjklmnpqrstvwxyz]|[kgj]k|Hkk|lq|e[kg]|[A-Za-z][A-Z])');
-    return signatures.hasMatch(compact) && letters / compact.length > 0.35;
+    final compact = value.replaceAll(RegExp(r'\s+'), '');
+    const signatures = ['vk','dq','Jh','iz','fo','xk','Hkk','lq'];
+    final hasLegacyPattern = signatures.any(compact.contains) ||
+        RegExp(r'f[bcdfghjklmnpqrstvwxyz]').hasMatch(compact) ||
+        RegExp(r'[a-z][A-Z]').hasMatch(compact);
+    return hasLegacyPattern && letters / compact.length > 0.35;
   }
 
   static String convert(String input) {
@@ -1584,7 +1592,6 @@ class KrutiDev010 {
       text = text.replaceAll(_krutiKeys[i], _krutiValues[i]);
     }
     text = text.replaceAll('±', 'Zं').replaceAll('Æ', 'र्f');
-    // Short-i matra is typed before its consonant in Kruti Dev.
     var p = text.indexOf('f');
     while (p >= 0 && p + 1 < text.length) {
       final next = text.substring(p + 1, p + 2);
@@ -1605,26 +1612,20 @@ class KrutiDev010 {
       text = text.substring(0, p) + '्' + next + 'ि' + text.substring(p + 3);
       p = text.indexOf('ि्', p + 2);
     }
-    const marks = 'ा ि ी ु ू ृ े ै ो ौ ं ः ँ ॅ ़'.split(' ');
+    const marks = ['ा','ि','ी','ु','ू','ृ','े','ै','ो','ौ','ं','ः','ँ','ॅ','़'];
     p = text.indexOf('Z');
     while (p > 0) {
       var start = p - 1;
-      while (start > 0 && marks.contains(text.substring(start, start + 1))) {
-        start--;
-      }
-      while (start >= 2 && text.substring(start - 1, start) == '्') {
-        start -= 2;
-      }
+      while (start > 0 && marks.contains(text.substring(start, start + 1))) start--;
+      while (start >= 2 && text.substring(start - 1, start) == '्') start -= 2;
       final syllable = text.substring(start, p);
       text = text.substring(0, start) + 'र्' + syllable + text.substring(p + 1);
       p = text.indexOf('Z');
     }
-    text = text.replaceAll('Z', '').replaceAll(RegExp(r'[\\u200B-\\u200D\\uFEFF]'), '');
-    return text;
+    return text.replaceAll('Z', '').replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '');
   }
 
-  static String convertIfLegacy(String value) =>
-      looksLikeLegacy(value) ? convert(value) : value;
+  static String convertIfLegacy(String value) => looksLikeLegacy(value) ? convert(value) : value;
 }
 
 class Student {
