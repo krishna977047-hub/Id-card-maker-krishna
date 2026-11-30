@@ -13,8 +13,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Zoom controls and scrollable canvas viewport.
 - [x] Keyboard shortcuts, undo/redo, arrow-key nudging.
 - [x] Rulers and smart alignment guides.
-- [~] Equal horizontal/vertical distribution controls for 3+ selected objects (committed; awaiting clean CI verification).
-- [~] Validate smart-snap accuracy, locked/hidden-layer behavior, group operations and undo/redo together.
+- [x] Equal horizontal/vertical distribution controls for 3+ selected objects (Windows CI and both engine-spike jobs passed on run `46424908390`).
+- [~] Validate smart-snap accuracy, locked/hidden-layer behavior, group operations and undo/redo together (static CI passed; interactive Windows GUI validation remains).
 
 ## 2. Advanced vector/design tools
 - [ ] Freehand pencil/brush with editable stroke width, color and smoothing.
@@ -79,8 +79,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
-- Run `46423406609`: both engine-spike jobs succeeded; the Windows application analyzer failed on unsupported distribution icon constants and redundant null assertions.
-- Fix committed as `dd0065db05b05724191cfc8ec3dec84e0a7b43ef`; replacement Windows CI run `46424091409` is queued. Do not mark the distribution/snap batch complete until it passes.
+- Run `46424908390` on commit `8884707e5cedd65dffb9d04aae0809445097e22e`: Windows editor compatibility, `flutter_canvas_editor` spike and `canvas_editor_flutter` spike all passed, including Windows release build and portable ZIP packaging.
+- Earlier failures were fixed: distribution icon constants and smart-guide nullable snap calculations. This is the first clean CI result for the distribution/smart-snap batch; interactive Windows GUI validation remains a separate release gate.
 
 ## Work order
 1. Finish and inspect current CI; fix failures before stacking risky changes.
