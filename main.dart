@@ -3920,6 +3920,13 @@ class PdfEngine {
                       letterSpacing: (d.orgStretchX - 1.0) * 3.2,
                       fontWeight: pw.FontWeight.bold),
                 ),
+                if (logoImg != null && d.centerLogoUnderName)
+                  pw.Container(
+                    width: d.isHorizontal ? 22 : 19,
+                    height: d.isHorizontal ? 22 : 19,
+                    margin: const pw.EdgeInsets.only(top: 1, bottom: 1),
+                    child: pw.Image(logoImg, fit: pw.BoxFit.contain),
+                  ),
                 if (d.tagline.isNotEmpty)
                   pw.Text(
                     d.tagline,
@@ -10876,6 +10883,16 @@ class _MainShellState extends State<MainShell> {
               selected: {_design.logoShape},
               onSelectionChanged: (s) {
                 setState(() => _design.logoShape = s.first);
+                _saveData();
+              },
+            ),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Place School Logo Centered Below School Name'),
+              subtitle: const Text('Logo left side ke bajay school name ke neeche aayega'),
+              value: _design.centerLogoUnderName,
+              onChanged: (v) {
+                setState(() => _design.centerLogoUnderName = v);
                 _saveData();
               },
             ),
