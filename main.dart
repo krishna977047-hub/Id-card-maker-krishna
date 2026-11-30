@@ -1207,7 +1207,7 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
 }
 
 String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0]) {
-  if (type == 'freehand') {
+  if (type == 'freehand' || type == 'bezier') {
     final points = nodes ?? const <Offset>[];
     String pathData;
     if (points.length < 3 || smoothing <= 0.001) {
@@ -1275,7 +1275,7 @@ class _EditorShapePainter extends CustomPainter {
   const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0]);
   @override
   void paint(Canvas canvas, Size size) {
-    if (type == 'freehand') {
+    if (type == 'freehand' || type == 'bezier') {
       if (nodes.isEmpty) return;
       final points = nodes.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
       final path = _editorFreehandPath(points, smoothing);
@@ -1294,7 +1294,7 @@ class _EditorShapePainter extends CustomPainter {
 
 class CardLayer {
   String id;
-  String type; // 'text', 'rect', 'circle', 'line', 'image', 'polygon', 'star'
+  String type; // 'text', 'rect', 'circle', 'line', 'image', 'polygon', 'star', 'freehand', 'bezier'
   bool isBack;
   double x;
   double y;
@@ -3257,8 +3257,8 @@ class PdfEngine {
           height: math.max(1.0, l.height * sy),
           color: PdfColor.fromInt(l.color),
         );
-      } else if (l.type == 'freehand') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg('freehand', l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing)));
+      } else if (l.type == 'freehand' || l.type == 'bezier') {
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes)));
       } else if (l.type == 'image') {
@@ -4406,15 +4406,15 @@ class LiveIdCardView extends StatelessWidget {
           height: math.max(1.5, l.height),
           color: Color(l.color),
         );
-      } else if (l.type == 'freehand') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter('freehand', l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing)));
+      } else if (l.type == 'freehand' || l.type == 'bezier') {
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = SizedBox(
           width: l.width,
           height: l.height,
           child: Stack(clipBehavior: Clip.none, children: [
             Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth, l.customNodes))),
-            if (isSel && onNodeDrag != null && l.customNodes.length >= 3)
+            if (isSel && onNodeDrag != null && (l.type == 'bezier' ? l.customNodes.length >= 2 : l.customNodes.length >= 3))
               for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++)
                 Positioned(
                   left: l.customNodes[nodeIndex].dx * l.width - 7,
@@ -5451,6 +5451,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   bool freehandMode = false;
   double brushSmoothing = 0.35;
   final List<Offset> freehandDraft = <Offset>[];
+  bool penMode = false;
+  final List<Offset> penDraft = <Offset>[];
   List<double> smartVerticalGuides = <double>[];
   List<double> smartHorizontalGuides = <double>[];
   double canvasZoom = 1.0;
@@ -5552,6 +5554,44 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     final normalized = points.map((p) => Offset(((p.dx - minX) / width).clamp(0.0, 1.0).toDouble(), ((p.dy - minY) / height).clamp(0.0, 1.0).toDouble())).toList();
     final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
     final layer = CardLayer(id: id, type: 'freehand', isBack: showBack, x: minX, y: minY, width: width, height: height, color: design.accentColor, borderWidth: 2.0, customNodes: normalized, strokeSmoothing: brushSmoothing);
+    setState(() { design.layers.add(layer); selectedId = id; selectedIds..clear()..add(id); });
+  }
+
+  void addPenPoint(Offset screenPosition, double scale, double baseW, double baseH) {
+    if (!penMode) return;
+    final point = Offset(
+      (screenPosition.dx / scale).clamp(0.0, baseW).toDouble(),
+      (screenPosition.dy / scale).clamp(0.0, baseH).toDouble(),
+    );
+    if (penDraft.isNotEmpty && (point - penDraft.last).distance < 3.0) return;
+    setState(() => penDraft.add(point));
+  }
+
+  void finishPen(double baseW, double baseH) {
+    if (!penMode) return;
+    final points = List<Offset>.from(penDraft);
+    setState(() { penMode = false; penDraft.clear(); });
+    if (points.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pen path ke liye kam se kam 2 anchor points banayein.')));
+      return;
+    }
+    recordUndo();
+    final minX = points.map((p) => p.dx).reduce((a, b) => a < b ? a : b).clamp(0.0, baseW).toDouble();
+    final minY = points.map((p) => p.dy).reduce((a, b) => a < b ? a : b).clamp(0.0, baseH).toDouble();
+    final maxX = points.map((p) => p.dx).reduce((a, b) => a > b ? a : b).clamp(0.0, baseW).toDouble();
+    final maxY = points.map((p) => p.dy).reduce((a, b) => a > b ? a : b).clamp(0.0, baseH).toDouble();
+    final width = math.max(1.0, maxX - minX).toDouble();
+    final height = math.max(1.0, maxY - minY).toDouble();
+    final normalized = points.map((p) => Offset(
+      ((p.dx - minX) / width).clamp(0.0, 1.0).toDouble(),
+      ((p.dy - minY) / height).clamp(0.0, 1.0).toDouble(),
+    )).toList();
+    final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final layer = CardLayer(
+      id: id, type: 'bezier', isBack: showBack, x: minX, y: minY,
+      width: width, height: height, color: design.accentColor,
+      borderWidth: 2.5, customNodes: normalized, strokeSmoothing: 1.0,
+    );
     setState(() { design.layers.add(layer); selectedId = id; selectedIds..clear()..add(id); });
   }
 
@@ -5861,11 +5901,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           ] else
             const Text('Enable node editing to expose individual vertex controls. Existing polygon and star designs keep their original appearance until enabled.', style: TextStyle(fontSize: 10, color: Colors.white54)),
         ],
-        if (l.type == 'freehand') ...[
+        if (l.type == 'freehand' || l.type == 'bezier') ...[
           const SizedBox(height: 8),
-          slider('Brush width', l.borderWidth, 0.5, 12, (v) => setState(() => l.borderWidth = v)),
-          slider('Stroke smoothing', l.strokeSmoothing, 0.0, 1.0, (v) => setState(() => l.strokeSmoothing = v)),
-          const Text('Brush color is controlled by Fill / Text color below. Smoothing is saved with the vector stroke and used in PDF export.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+          slider(l.type == 'bezier' ? 'Pen stroke width' : 'Brush width', l.borderWidth, 0.5, 12, (v) => setState(() => l.borderWidth = v)),
+          slider(l.type == 'bezier' ? 'Curve smoothing' : 'Stroke smoothing', l.strokeSmoothing, 0.0, 1.0, (v) => setState(() => l.strokeSmoothing = v)),
+          Text(l.type == 'bezier' ? 'Select the Pen path and drag anchor nodes to reshape its smooth curve. Color is controlled below.' : 'Brush color is controlled by Fill / Text color below. Smoothing is saved with the vector stroke and used in PDF export.', style: const TextStyle(fontSize: 10, color: Colors.white54)),
         ],
         if (l.type == 'image') ...[
           const SizedBox(height: 8),
@@ -6052,7 +6092,12 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           tool(Icons.circle_outlined, 'Circle', () => addLayer('circle')),
           tool(Icons.hexagon_outlined, 'Polygon', () => addLayer('polygon')),
           tool(Icons.star_outline, 'Star', () => addLayer('star')),
-          tool(Icons.edit, 'Pencil', () => setState(() { freehandMode = !freehandMode; freehandDraft.clear(); selectedId = null; selectedIds.clear(); })),
+          tool(Icons.edit, 'Pencil', () => setState(() { freehandMode = !freehandMode; penMode = false; penDraft.clear(); freehandDraft.clear(); selectedId = null; selectedIds.clear(); })),
+          tool(Icons.timeline, 'Pen', () => setState(() { penMode = !penMode; freehandMode = false; freehandDraft.clear(); penDraft.clear(); selectedId = null; selectedIds.clear(); })),
+          if (penMode) ...[
+            tool(Icons.check, 'Finish', () => finishPen(baseW, baseH)),
+            tool(Icons.close, 'Cancel', () => setState(() { penMode = false; penDraft.clear(); })),
+          ],
           tool(Icons.horizontal_rule, 'Line', () => addLayer('line')),
           tool(Icons.image_outlined, 'Image', addImage),
           tool(Icons.group_work, 'Group', groupSelection),
@@ -6186,6 +6231,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                       onPanUpdate: (d) => updateFreehand(d.localPosition, scale),
                       onPanEnd: (_) => finishFreehand(baseW, baseH),
                       child: CustomPaint(painter: _FreehandPreviewPainter(freehandDraft, scale, brushSmoothing)))),
+                  if (penMode)
+                    Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => addPenPoint(d.localPosition, scale, baseW, baseH),
+                      child: CustomPaint(painter: _FreehandPreviewPainter(penDraft, scale, 1.0)))),
                   if (showGrid)
                     IgnorePointer(child: CustomPaint(size: Size(baseW * scale, displayH), painter: _EditorGridPainter(baseW, baseH))),
                   if (smartGuides && (smartVerticalGuides.isNotEmpty || smartHorizontalGuides.isNotEmpty))
@@ -6194,7 +6243,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                   ]),
                 ]),
                 const SizedBox(height: 8),
-                const Text('Drag objects to move • Select an object to edit properties', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                Text(penMode ? 'Pen Tool: tap to add anchor points, then press Finish. Select the path to drag anchors.' : 'Drag objects to move • Select an object to edit properties', style: const TextStyle(fontSize: 10, color: Colors.white54)),
               ]),
             ))),
                   ),
