@@ -33,7 +33,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [~] Exact geometry inspector: X/Y/W/H and rotation controls already exist; aspect-ratio lock is persisted and enforced during on-canvas resize. Unit selection and numeric-field aspect-lock behavior remain pending.
 - [x] Canvas pan/hand tool, viewport-relative fit-to-page and zoom-to-selection with centering; Windows CI passes, interactive GUI validation remains.
 - [x] Multi-object clipboard copy/paste via Ctrl+C/Ctrl+V and toolbar actions; paste creates fresh IDs, remaps groups, switches to active side and applies predictable safe offsets. Interactive Windows GUI validation remains pending.
-- [ ] Layer ordering, lock, visibility, rename and multi-layer operations.
+- [x] Layer visibility and lock toggles; custom layer names with rename dialog; single/multi-selection Forward/Backward and To Front/To Back ordering. CI passed on run `46470902411`; interactive Windows GUI validation remains pending.
 
 ## 3. Document and template integration
 - [ ] Engine adapter proof: lossless CardDesign/CardLayer round-trip for supported features.
@@ -83,6 +83,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46470902411` on commit `b8394ab098cfd48cd951d9a887d74465747f7b0f`: editable layer names and multi-select layer ordering passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46469511759` on commit `72ef38a77aef2150f8b6394111003d2c1866aa2a`: radial-gradient live painter wiring passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46461430158` on commit `5561f5784105bc69e94446ae1f6f053f3faadd4c`: multi-object clipboard toolbar actions and safe paste bounds passed all three jobs.
 - Run `46459846977` on commit `d1258b302c907a548a139f851440ce556377181a`: PDF typography spacing and auto-fit changes passed all three workflow jobs, including Windows release build and portable ZIP packaging.
