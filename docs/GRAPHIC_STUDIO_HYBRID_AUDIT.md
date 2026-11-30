@@ -18,7 +18,7 @@ All work starts on this feature branch. Do not merge to `main` until Windows bui
 - Current editor is `CorelStyleDesignEditorScreen`, editing a clone of `CardDesign`. It has a small custom `CardLayer` model (text/rect/circle/line/image), front/back, basic transforms, selected-object inspector, grid/snap, layers, undo/redo, and save-as-copy.
 - Existing save-as-copy returns a `CardDesign` JSON object to the main screen, which stores it in `_savedTemplates` using SharedPreferences key `krishna_custom_templates_v9_3`.
 - `Student` and `CardDesign` have their own JSON serialization. `CardDesign.layers` is already persisted inside the design object.
-- Excel import is in `_importExcel()` and uses `FilePicker` + `excel` package. It uses header detection, then maps rows into `Student` records. Keep this path and its existing text values unchanged.
+- Excel import is in `_importExcel()` and uses `FilePicker` + `excel` package. It uses header detection, then maps rows into `Student` records. Current source explicitly preserves Excel student names and class/course values exactly as supplied, with no automatic script conversion. Keep this path and its existing text values unchanged.
 - The PDF/print path has a separate PDF renderer and multi-up sheet generation. The editor's on-screen renderer must not silently become the print/PDF renderer.
 
 ## 3. Engine compatibility assessment
@@ -27,7 +27,9 @@ All work starts on this feature branch. Do not merge to `main` until Windows bui
 
 Public package documentation lists Windows support and an embeddable canvas/controller, document JSON, selection, move/resize/rotate, z-order, undo/redo, text reflow, image loading, custom nodes, and PNG export. Its built-in node types are background, text, and image. It explicitly has no host zoom/pan viewport controller API. Shape/vector tools therefore need custom nodes or a host-owned overlay/tool implementation.
 
-**Assessment:** Best first spike candidate for an isolated Windows proof-of-concept because it uses the normal Flutter widget integration model and leaves the toolbar/property panels under CardNova control. It is not a complete CorelDRAW engine; evaluate maintenance, actual Windows behavior, serialization, rendering fidelity, and dependency constraints before adoption.
+**Additional risk checks:** The package is very new and its linked GitHub repository currently shows 1 star, 0 forks, and 5 commits. The README claims MIT in one section, while the repository metadata and LICENSE file identify BSD-3-Clause. Resolve this licensing-label discrepancy against the actual LICENSE and publisher before shipping; do not rely on the README badge alone.
+
+**Assessment:** Best first spike candidate for an isolated Windows proof-of-concept because it uses the normal Flutter widget integration model and leaves the toolbar/property panels under CardNova control. It is not a complete CorelDRAW engine; evaluate maintenance, actual Windows behavior, serialization, rendering fidelity, dependency constraints, and licensing before adoption.
 
 ### Candidate B — `canvas_editor_flutter` 0.24.0 + `canvas_core` + `canvas_renderer_flutter`
 
