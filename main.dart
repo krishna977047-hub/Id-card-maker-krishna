@@ -5648,6 +5648,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   List<double> smartVerticalGuides = <double>[];
   List<double> smartHorizontalGuides = <double>[];
   double canvasZoom = 1.0;
+  bool handPanMode = false;
   final List<Map<String, dynamic>> undoStack = [];
   final List<Map<String, dynamic>> redoStack = [];
 
@@ -6330,9 +6331,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           FilledButton.icon(onPressed: saveCopy, icon: const Icon(Icons.save_as, size: 17), label: const Text('Save as New Design')),
           const SizedBox(width: 12),
         ]),
-      body: Row(children: [
+      body: ScrollConfiguration(behavior: const MaterialScrollBehavior().copyWith(dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.trackpad}), child: Row(children: [
         Container(width: 78, color: const Color(0xFF111827), padding: const EdgeInsets.all(7), child: SingleChildScrollView(child: Column(children: [
-          tool(Icons.mouse, 'Select', () => setState(() { selectedId = null; selectedIds.clear(); })),
+          tool(Icons.mouse, 'Select', () => setState(() { handPanMode = false; selectedId = null; selectedIds.clear(); })),
+          tool(Icons.pan_tool_alt, 'Hand / Pan', () => setState(() { handPanMode = !handPanMode; freehandMode = false; penMode = false; })),
           tool(Icons.title, 'Text', () => addLayer('text')),
           tool(Icons.crop_square, 'Rectangle', () => addLayer('rect')),
           tool(Icons.circle_outlined, 'Circle', () => addLayer('circle')),
@@ -6360,10 +6362,19 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             IconButton(tooltip: 'Toggle rulers', onPressed: () => setState(() => showRulers = !showRulers), icon: Icon(Icons.straighten, color: showRulers ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Smart guides and alignment snap', onPressed: () => setState(() { smartGuides = !smartGuides; smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }), icon: Icon(Icons.align_horizontal_center, color: smartGuides ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Snap to grid', onPressed: () => setState(() => snapToGrid = !snapToGrid), icon: Icon(Icons.grid_4x4, color: snapToGrid ? Colors.amber : Colors.white54)),
+            IconButton(tooltip: 'Fit page', onPressed: () => setState(() => canvasZoom = 1.0), icon: const Icon(Icons.fit_screen, size: 17)),
+            IconButton(tooltip: 'Zoom to selection', onPressed: () {
+              final targets = design.layers.where((x) => (selectedIds.contains(x.id) || x.id == selectedId) && x.isBack == showBack).toList();
+              if (targets.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select one or more objects first.'))); return; }
+              var left = targets.first.x, top = targets.first.y;
+              var right = targets.first.x + targets.first.width, bottom = targets.first.y + targets.first.height;
+              for (final item in targets.skip(1)) { left = math.min(left, item.x); top = math.min(top, item.y); right = math.max(right, item.x + item.width); bottom = math.max(bottom, item.y + item.height); }
+              final boundsW = math.max(1.0, right - left), boundsH = math.max(1.0, bottom - top);
+              setState(() => canvasZoom = math.min(2.0, math.max(0.5, math.min(300.0 / boundsW, 500.0 / boundsH) * 0.8)));
+            }, icon: const Icon(Icons.center_focus_strong, size: 17)),
             IconButton(tooltip: 'Zoom out', onPressed: () => setState(() => canvasZoom = (canvasZoom - 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_out, size: 18)),
             Text('${(canvasZoom * 100).round()}%', style: const TextStyle(fontSize: 10, color: Colors.white70)),
             IconButton(tooltip: 'Zoom in', onPressed: () => setState(() => canvasZoom = (canvasZoom + 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_in, size: 18)),
-            IconButton(tooltip: 'Reset zoom', onPressed: () => setState(() => canvasZoom = 1.0), icon: const Icon(Icons.fit_screen, size: 17)),
             SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('Front')), ButtonSegment(value: true, label: Text('Back'))], selected: {showBack}, onSelectionChanged: (v) => setState(() => showBack = v.first), showSelectedIcon: false),
             const SizedBox(width: 12),
             Text(design.layers.length.toString() + ' objects • ' + selectedIds.length.toString() + ' selected', style: const TextStyle(fontSize: 11, color: Colors.white60)),
@@ -6388,7 +6399,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     if (showRulers) SizedBox(width: 18, height: displayH, child: CustomPaint(painter: _EditorRulerPainter(baseH, vertical: true))),
                     SizedBox(width: baseW * scale, height: displayH, child: Stack(children: [
-                  LiveIdCardView(
+                  IgnorePointer(ignoring: handPanMode, child: LiveIdCardView(
                   student: widget.sampleStudent, design: design, showBack: showBack, selectedLayerId: selectedId, selectedLayerIds: selectedIds,
                   onSelectLayer: selectLayer,
                   onDragLayer: (id, dx, dy) {
@@ -6497,13 +6508,14 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                     });
                   },
                 ),
-                  if (freehandMode)
+                  )),
+                  if (freehandMode && !handPanMode)
                     Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
                       onPanStart: (d) => beginFreehand(d.localPosition, scale),
                       onPanUpdate: (d) => updateFreehand(d.localPosition, scale),
                       onPanEnd: (_) => finishFreehand(baseW, baseH),
                       child: CustomPaint(painter: _FreehandPreviewPainter(freehandDraft, scale, brushSmoothing)))),
-                  if (penMode)
+                  if (penMode && !handPanMode)
                     Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
                       onTapUp: (d) => addPenPoint(d.localPosition, scale, baseW, baseH),
                       child: CustomPaint(painter: _FreehandPreviewPainter(penDraft, scale, 1.0)))),
@@ -6524,7 +6536,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           })),
         ])),
         inspector(),
-      ]),
+      ])),
     ),
     );
   }
