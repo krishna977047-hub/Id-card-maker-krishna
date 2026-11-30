@@ -9710,7 +9710,8 @@ class _MainShellState extends State<MainShell> {
           // Convert Kruti Dev 010 legacy text to Unicode on import.
           // Already-Unicode Hindi and English values remain unchanged.
           name: KrutiDev010.convertIfLegacy(val(iName)),
-          // Keep class/course values exactly as supplied in Excel (often English codes).\n          className: val(iClass),
+          // Keep class/course values exactly as supplied in Excel (often English codes).
+          className: val(iClass),
           fatherName: KrutiDev010.convertIfLegacy(val(iFather)),
           dob: val(iDob),
           mobile: val(iMob),
