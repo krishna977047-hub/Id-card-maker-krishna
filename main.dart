@@ -6344,8 +6344,18 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                     if (i < 0) return;
                     setState(() {
                       selectedId = id;
-                      design.layers[i].width = (design.layers[i].width + dx / scale).clamp(8.0, baseW).toDouble();
-                      design.layers[i].height = (design.layers[i].height + dy / scale).clamp(2.0, baseH).toDouble();
+                      final layer = design.layers[i];
+                      final oldWidth = layer.width;
+                      final oldHeight = layer.height;
+                      final nextWidth = (oldWidth + dx / scale).clamp(8.0, baseW).toDouble();
+                      if (layer.lockAspectRatio && oldWidth > 0 && oldHeight > 0) {
+                        final ratio = oldHeight / oldWidth;
+                        layer.width = nextWidth;
+                        layer.height = (nextWidth * ratio).clamp(2.0, baseH).toDouble();
+                      } else {
+                        layer.width = nextWidth;
+                        layer.height = (oldHeight + dy / scale).clamp(2.0, baseH).toDouble();
+                      }
                     });
                   },
                 ),
