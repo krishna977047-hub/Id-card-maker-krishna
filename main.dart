@@ -1207,7 +1207,7 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false, double fillOpacity = 1.0, String strokeAlignment = 'center']) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false, double fillOpacity = 1.0, String strokeAlignment = 'center', double shadowBlur = 0.0, double shadowOffsetX = 0.0, double shadowOffsetY = 0.0, int shadowColor = 0xFF000000]) {
   if (type == 'freehand' || type == 'bezier') {
     final points = nodes ?? const <Offset>[];
     String pathData;
@@ -1242,7 +1242,14 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
     final String clipShape = '<path d="$pathData" fill-rule="evenodd"/>';
     final String clipRegion = strokeAlignment == 'inside' ? clipShape : '<path d="M0 0H100V100H0Z $pathData" fill-rule="evenodd"/>';
     final String clipDef = canAlign ? '<defs><clipPath id="strokeClip">$clipRegion</clipPath></defs>' : '';
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$clipDef<path d="$pathData" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="$cap" stroke-linejoin="$join" ${dashArray.isEmpty ? '' : 'stroke-dasharray="$dashArray"'} ${canAlign ? 'clip-path="url(#strokeClip)"' : ''}/></svg>';
+    final shadowHex = '#${(shadowColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    final shadowOpacity = (((shadowColor >> 24) & 0xFF) / 255).toStringAsFixed(3);
+    final shadowDx = shadowOffsetX.toStringAsFixed(2), shadowDy = shadowOffsetY.toStringAsFixed(2);
+    final shadowSize = shadowBlur.clamp(0.0, 30.0);
+    final shadowSvg = closed && (shadowBlur > 0 || shadowOffsetX.abs() > 0.01 || shadowOffsetY.abs() > 0.01)
+        ? '<g transform="translate($shadowDx $shadowDy)" fill="$shadowHex" fill-opacity="$shadowOpacity" stroke="$shadowHex" stroke-linejoin="round"><path d="$pathData" stroke-width="${(shadowSize * 1.8 + 0.8).toStringAsFixed(2)}" stroke-opacity="0.10"/><path d="$pathData" stroke-width="${(shadowSize * 1.1 + 0.5).toStringAsFixed(2)}" stroke-opacity="0.18"/><path d="$pathData" stroke-width="0.35" stroke-opacity="0.32"/></g>'
+        : '';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$shadowSvg$clipDef<path d="$pathData" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="$cap" stroke-linejoin="$join" ${dashArray.isEmpty ? '' : 'stroke-dasharray="$dashArray"'} ${canAlign ? 'clip-path="url(#strokeClip)"' : ''}/></svg>';
   }
   final bool star = type == 'star';
   final int count = star ? 10 : 6;
@@ -1267,7 +1274,14 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   final String clipShape = '<polygon points="${points.join(' ')}"/>';
   final String clipRegion = strokeAlignment == 'inside' ? clipShape : '<path d="M0 0H100V100H0Z M ${points.join(' L ')} Z" fill-rule="evenodd"/>';
   final String clipDef = strokeAlignment == 'center' ? '' : '<defs><clipPath id="strokeClip">$clipRegion</clipPath></defs>';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs$clipDef<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}" ${strokeAlignment == 'center' ? '' : 'clip-path="url(#strokeClip)"'}/></svg>';
+  final shadowHex = '#${(shadowColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  final shadowOpacity = (((shadowColor >> 24) & 0xFF) / 255).toStringAsFixed(3);
+  final shadowDx = shadowOffsetX.toStringAsFixed(2), shadowDy = shadowOffsetY.toStringAsFixed(2);
+  final shadowSize = shadowBlur.clamp(0.0, 30.0);
+  final shadowSvg = (shadowBlur > 0 || shadowOffsetX.abs() > 0.01 || shadowOffsetY.abs() > 0.01)
+      ? '<g transform="translate($shadowDx $shadowDy)" fill="$shadowHex" fill-opacity="$shadowOpacity" stroke="$shadowHex" stroke-linejoin="round"><polygon points="${points.join(' ')}" stroke-width="${(shadowSize * 1.8 + 0.8).toStringAsFixed(2)}" stroke-opacity="0.10"/><polygon points="${points.join(' ')}" stroke-width="${(shadowSize * 1.1 + 0.5).toStringAsFixed(2)}" stroke-opacity="0.18"/><polygon points="${points.join(' ')}" stroke-width="0.35" stroke-opacity="0.32"/></g>'
+      : '';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs$shadowSvg$clipDef<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}" ${strokeAlignment == 'center' ? '' : 'clip-path="url(#strokeClip)"'}/></svg>';
 }
 
 String _editorBoxStrokeSvg(String type, double width, double height, double radius, int strokeColor, double strokeWidth, String alignment) {
@@ -3481,9 +3495,9 @@ class PdfEngine {
           color: PdfColor.fromInt(l.color),
         );
       } else if (l.type == 'freehand' || l.type == 'bezier') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment, l.shadowBlur * 100 / math.max(1.0, math.max(l.width, l.height)), l.shadowOffsetX * 100 / math.max(1.0, l.width), l.shadowOffsetY * 100 / math.max(1.0, l.height), l.shadowColor)));
       } else if (l.type == 'polygon' || l.type == 'star') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment, l.shadowBlur * 100 / math.max(1.0, math.max(l.width, l.height)), l.shadowOffsetX * 100 / math.max(1.0, l.width), l.shadowOffsetY * 100 / math.max(1.0, l.height), l.shadowColor)));
       } else if (l.type == 'image') {
         final img = _loadLayerImg(l);
         if (img == null) {
