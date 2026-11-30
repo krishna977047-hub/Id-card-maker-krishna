@@ -1207,7 +1207,7 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false]) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false, String dash = 'solid', String cap = 'round', String join = 'round', int gradientColor = 0xFF2563EB, bool gradientEnabled = false, bool gradientVertical = false, bool gradientRadial = false, double fillOpacity = 1.0]) {
   if (type == 'freehand' || type == 'bezier') {
     final points = nodes ?? const <Offset>[];
     String pathData;
@@ -1258,8 +1258,9 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   final String strokeHex = '#${(stroke & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   final String gradientHex = '#${(gradientColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   final String fillValue = gradientEnabled ? 'url(#layerGradient)' : fillHex;
-  final String defs = gradientEnabled ? (gradientRadial ? '<defs><radialGradient id="layerGradient"><stop offset="0%" stop-color="$fillHex"/><stop offset="100%" stop-color="$gradientHex"/></radialGradient></defs>' : '<defs><linearGradient id="layerGradient" x1="0%" y1="0%" x2="${gradientVertical ? '0%' : '100%'}" y2="${gradientVertical ? '100%' : '0%'}"><stop offset="0%" stop-color="$fillHex"/><stop offset="100%" stop-color="$gradientHex"/></linearGradient></defs>') : '';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs<polygon points="${points.join(' ')}" fill="$fillValue" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}"/></svg>';
+  final String opacity = fillOpacity.clamp(0.0, 1.0).toStringAsFixed(3);
+  final String defs = gradientEnabled ? (gradientRadial ? '<defs><radialGradient id="layerGradient"><stop offset="0%" stop-color="$fillHex" stop-opacity="$opacity"/><stop offset="100%" stop-color="$gradientHex" stop-opacity="$opacity"/></radialGradient></defs>' : '<defs><linearGradient id="layerGradient" x1="0%" y1="0%" x2="${gradientVertical ? '0%' : '100%'}" y2="${gradientVertical ? '100%' : '0%'}"><stop offset="0%" stop-color="$fillHex" stop-opacity="$opacity"/><stop offset="100%" stop-color="$gradientHex" stop-opacity="$opacity"/></linearGradient></defs>') : '';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}"/></svg>';
 }
 
 Path _editorFreehandPath(List<Offset> points, double smoothing, [List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false]) {
@@ -1308,7 +1309,8 @@ class _EditorShapePainter extends CustomPainter {
   final bool gradientEnabled;
   final bool gradientVertical;
   final bool gradientRadial;
-  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false, this.dash = 'solid', this.cap = 'round', this.join = 'round', this.gradientColor = 0xFF2563EB, this.gradientEnabled = false, this.gradientVertical = false, this.gradientRadial = false]);
+  final double fillOpacity;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false, this.dash = 'solid', this.cap = 'round', this.join = 'round', this.gradientColor = 0xFF2563EB, this.gradientEnabled = false, this.gradientVertical = false, this.gradientRadial = false, this.fillOpacity = 1.0]);
   @override
   void paint(Canvas canvas, Size size) {
     if (type == 'freehand' || type == 'bezier') {
@@ -1338,8 +1340,8 @@ class _EditorShapePainter extends CustomPainter {
     final path = _editorRegularShapePath(size, star: type == 'star', nodes: nodes);
     final fillPaint = Paint()..style = PaintingStyle.fill;
     if (gradientEnabled) {
-      fillPaint.shader = (gradientRadial ? RadialGradient(colors: [Color(fillColor), Color(gradientColor)]) : LinearGradient(colors: [Color(fillColor), Color(gradientColor)], begin: gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: gradientVertical ? Alignment.bottomCenter : Alignment.centerRight)).createShader(Offset.zero & size);
-    } else { fillPaint.color = Color(fillColor); }
+      fillPaint.shader = (gradientRadial ? RadialGradient(colors: [Color(fillColor).withOpacity(fillOpacity), Color(gradientColor).withOpacity(fillOpacity)]) : LinearGradient(colors: [Color(fillColor).withOpacity(fillOpacity), Color(gradientColor).withOpacity(fillOpacity)], begin: gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: gradientVertical ? Alignment.bottomCenter : Alignment.centerRight)).createShader(Offset.zero & size);
+    } else { fillPaint.color = Color(fillColor).withOpacity(fillOpacity); }
     canvas.drawPath(path, fillPaint);
     if (strokeWidth > 0) {
       final width = strokeWidth;
@@ -1361,7 +1363,7 @@ class _EditorShapePainter extends CustomPainter {
     }
   }
   @override
-  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || dash != old.dash || cap != old.cap || join != old.join || gradientColor != old.gradientColor || gradientEnabled != old.gradientEnabled || gradientVertical != old.gradientVertical || gradientRadial != old.gradientRadial || smoothing != old.smoothing || closed != old.closed || nodes.toString() != old.nodes.toString() || inHandles.toString() != old.inHandles.toString() || outHandles.toString() != old.outHandles.toString();
+  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || dash != old.dash || cap != old.cap || join != old.join || gradientColor != old.gradientColor || gradientEnabled != old.gradientEnabled || gradientVertical != old.gradientVertical || gradientRadial != old.gradientRadial || fillOpacity != old.fillOpacity || smoothing != old.smoothing || closed != old.closed || nodes.toString() != old.nodes.toString() || inHandles.toString() != old.inHandles.toString() || outHandles.toString() != old.outHandles.toString();
 }
 
 class CardLayer {
@@ -1417,6 +1419,7 @@ class CardLayer {
   int gradientColor;
   bool gradientVertical;
   bool gradientRadial;
+  double fillOpacity;
   String imageMask;
 
   CardLayer({
@@ -1472,6 +1475,7 @@ class CardLayer {
     this.gradientColor = 0xFF2563EB,
     this.gradientVertical = false,
     this.gradientRadial = false,
+    this.fillOpacity = 1.0,
     this.imageMask = 'rectangle',
   });
 
@@ -1528,6 +1532,7 @@ class CardLayer {
         'gradientColor': gradientColor,
         'gradientVertical': gradientVertical,
         'gradientRadial': gradientRadial,
+        'fillOpacity': fillOpacity,
         'imageMask': imageMask,
       };
 
@@ -1584,6 +1589,7 @@ class CardLayer {
         gradientColor: ((m['gradientColor'] ?? 0xFF2563EB) as num).toInt(),
         gradientVertical: (m['gradientVertical'] ?? false) == true,
         gradientRadial: (m['gradientRadial'] ?? false) == true,
+        fillOpacity: ((m['fillOpacity'] ?? 1.0) as num).clamp(0.0, 1.0).toDouble(),
         imageMask: ['rectangle', 'rounded', 'circle'].contains(m['imageMask']?.toString()) ? m['imageMask'].toString() : 'rectangle',
       );
 }
@@ -3400,8 +3406,8 @@ class PdfEngine {
           width: l.width * sx,
           height: l.height * sy,
           decoration: pw.BoxDecoration(
-            color: l.gradientEnabled ? null : PdfColor.fromInt(l.color),
-            gradient: l.gradientEnabled ? (l.gradientRadial ? pw.RadialGradient(colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)]) : pw.LinearGradient(begin: l.gradientVertical ? pw.Alignment.topCenter : pw.Alignment.centerLeft, end: l.gradientVertical ? pw.Alignment.bottomCenter : pw.Alignment.centerRight, colors: [PdfColor.fromInt(l.color), PdfColor.fromInt(l.gradientColor)])) : null,
+            color: l.gradientEnabled ? null : PdfColor.fromInt((l.color & 0x00FFFFFF) | (((((l.color >> 24) & 0xFF) * l.fillOpacity).round()) << 24)),
+            gradient: l.gradientEnabled ? (l.gradientRadial ? pw.RadialGradient(colors: [PdfColor.fromInt((l.color & 0x00FFFFFF) | (((((l.color >> 24) & 0xFF) * l.fillOpacity).round()) << 24)), PdfColor.fromInt((l.gradientColor & 0x00FFFFFF) | (((((l.gradientColor >> 24) & 0xFF) * l.fillOpacity).round()) << 24))]) : pw.LinearGradient(begin: l.gradientVertical ? pw.Alignment.topCenter : pw.Alignment.centerLeft, end: l.gradientVertical ? pw.Alignment.bottomCenter : pw.Alignment.centerRight, colors: [PdfColor.fromInt((l.color & 0x00FFFFFF) | (((((l.color >> 24) & 0xFF) * l.fillOpacity).round()) << 24)), PdfColor.fromInt((l.gradientColor & 0x00FFFFFF) | (((((l.gradientColor >> 24) & 0xFF) * l.fillOpacity).round()) << 24))])) : null,
             borderRadius: pw.BorderRadius.circular(l.borderRadius * sx),
             boxShadow: l.shadowBlur > 0 ? [pw.BoxShadow(color: PdfColor.fromInt(l.shadowColor), blurRadius: l.shadowBlur * sx, offset: PdfPoint(l.shadowOffsetX * sx, l.shadowOffsetY * sy))] : null,
             border: l.borderWidth > 0
@@ -3434,9 +3440,9 @@ class PdfEngine {
           color: PdfColor.fromInt(l.color),
         );
       } else if (l.type == 'freehand' || l.type == 'bezier') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity)));
       } else if (l.type == 'polygon' || l.type == 'star') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes, 0.0, null, null, false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity)));
       } else if (l.type == 'image') {
         final img = _loadLayerImg(l);
         if (img == null) {
@@ -4574,8 +4580,8 @@ class LiveIdCardView extends StatelessWidget {
           width: l.width,
           height: l.height,
           decoration: BoxDecoration(
-            color: l.gradientEnabled ? null : Color(l.color),
-            gradient: l.gradientEnabled ? (l.gradientRadial ? RadialGradient(colors: [Color(l.color), Color(l.gradientColor)]) : LinearGradient(begin: l.gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: l.gradientVertical ? Alignment.bottomCenter : Alignment.centerRight, colors: [Color(l.color), Color(l.gradientColor)])) : null,
+            color: l.gradientEnabled ? null : Color(l.color).withOpacity(l.fillOpacity),
+            gradient: l.gradientEnabled ? (l.gradientRadial ? RadialGradient(colors: [Color(l.color).withOpacity(l.fillOpacity), Color(l.gradientColor).withOpacity(l.fillOpacity)]) : LinearGradient(begin: l.gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: l.gradientVertical ? Alignment.bottomCenter : Alignment.centerRight, colors: [Color(l.color).withOpacity(l.fillOpacity), Color(l.gradientColor).withOpacity(l.fillOpacity)])) : null,
             borderRadius: BorderRadius.circular(l.borderRadius),
             boxShadow: l.shadowBlur > 0 ? [BoxShadow(color: Color(l.shadowColor), blurRadius: l.shadowBlur, offset: Offset(l.shadowOffsetX, l.shadowOffsetY))] : null,
             border: l.borderWidth > 0
@@ -6367,6 +6373,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         ],
         const Divider(color: Colors.white12),
         colors('Fill / Text color', l.color, (c) => l.color = c),
+        if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star')
+          slider('Fill transparency', l.fillOpacity, 0.0, 1.0, (v) => changeLayer((x) => x.fillOpacity = v)),
         if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star') ...[
           SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Gradient fill', style: TextStyle(fontSize: 12)), value: l.gradientEnabled, onChanged: (v) => changeLayer((x) => x.gradientEnabled = v)),
           if (l.gradientEnabled) ...[
