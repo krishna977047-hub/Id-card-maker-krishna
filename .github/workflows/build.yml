@@ -74,9 +74,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          gradle = Path("android/build.gradle")
-          if not gradle.exists():
-              raise SystemExit("Expected generated android/build.gradle was not found")
+          candidates = [Path("android/build.gradle.kts"), Path("android/build.gradle")]
+          gradle = next((p for p in candidates if p.exists()), None)
+          if gradle is None:
+              raise SystemExit("Expected generated android/build.gradle.kts or android/build.gradle was not found")
           s = gradle.read_text(encoding="utf-8")
           workaround = """
           // Android SDK lint currently crashes inside image_picker_android's release lint task.
