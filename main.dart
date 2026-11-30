@@ -1204,6 +1204,7 @@ class CardLayer {
   double borderRadius;
   double opacity;
   String? imagePath;
+  String imageFit; // contain, cover (center crop), fill
   String textAlign;
   String fontFamily;
   bool visible;
@@ -1230,6 +1231,7 @@ class CardLayer {
     this.borderRadius = 4.0,
     this.opacity = 1.0,
     this.imagePath,
+    this.imageFit = 'contain',
     this.textAlign = 'left',
     this.fontFamily = '',
     this.visible = true,
@@ -1257,6 +1259,7 @@ class CardLayer {
         'borderRadius': borderRadius,
         'opacity': opacity,
         'imagePath': imagePath,
+        'imageFit': imageFit,
         'textAlign': textAlign,
         'fontFamily': fontFamily,
         'visible': visible,
@@ -1284,6 +1287,7 @@ class CardLayer {
         borderRadius: ((m['borderRadius'] ?? 4.0) as num).toDouble(),
         opacity: ((m['opacity'] ?? 1.0) as num).clamp(0.05, 1.0).toDouble(),
         imagePath: m['imagePath']?.toString(),
+        imageFit: ['contain', 'cover', 'fill'].contains(m['imageFit']?.toString()) ? m['imageFit'].toString() : 'contain',
         textAlign: m['textAlign']?.toString() ?? 'left',
         fontFamily: m['fontFamily']?.toString() ?? '',
         visible: (m['visible'] ?? true) == true,
@@ -3053,7 +3057,7 @@ class PdfEngine {
             ? pw.SizedBox(
                 width: l.width * sx,
                 height: l.height * sy,
-                child: pw.Image(img, fit: pw.BoxFit.contain),
+                child: pw.Image(img, fit: l.imageFit == 'cover' ? pw.BoxFit.cover : (l.imageFit == 'fill' ? pw.BoxFit.fill : pw.BoxFit.contain)), 
               )
             : pw.SizedBox();
       } else {
@@ -4194,7 +4198,7 @@ class LiveIdCardView extends StatelessWidget {
             ? SizedBox(
                 width: l.width,
                 height: l.height,
-                child: Image.file(f, fit: BoxFit.contain),
+                child: Image.file(f, fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain)), 
               )
             : const SizedBox.shrink();
       } else {
@@ -5524,6 +5528,20 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         const Text('Select an object on the card or from Layers to edit it.', style: TextStyle(color: Colors.white60, fontSize: 12))
       else ...[
         Text(l.type.toUpperCase() + (l.isBack ? ' • BACK' : ' • FRONT'), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+        if (l.type == 'image') ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: l.imageFit,
+            decoration: const InputDecoration(labelText: 'Image fit / crop', isDense: true),
+            items: const [
+              DropdownMenuItem(value: 'contain', child: Text('Fit — show full image')),
+              DropdownMenuItem(value: 'cover', child: Text('Cover — center crop')),
+              DropdownMenuItem(value: 'fill', child: Text('Fill — stretch to box')),
+            ],
+            onChanged: (v) { if (v != null) changeLayer((x) => x.imageFit = v); },
+          ),
+          const Text('Cover crops the image to fill the frame. Fill stretches it; Fit preserves the full image.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+        ],
         if (l.type == 'text') ...[
           const SizedBox(height: 8),
           TextFormField(key: ValueKey('editor_' + l.id), initialValue: l.text, minLines: 1, maxLines: 3,
