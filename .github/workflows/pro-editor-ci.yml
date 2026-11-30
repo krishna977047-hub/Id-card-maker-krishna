@@ -1,0 +1,40 @@
+name: CardNova PRO Editor Branch CI
+
+on:
+  push:
+    branches:
+      - feature/pro-editor-hybrid-audit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-editor-compatibility:
+    name: Windows editor compatibility
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Windows Flutter project
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path lib | Out-Null
+          Copy-Item main.dart lib/main.dart -Force
+          flutter create --platforms=windows --org com.shreekrishnagraphics --project-name krishna_id_maker .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze application
+        run: flutter analyze --no-pub
+
+      - name: Build Windows release
+        run: flutter build windows --release --dart-define=BUILD_TAG=editor-branch-${{ github.run_number }}
