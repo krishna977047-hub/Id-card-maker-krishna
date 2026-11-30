@@ -5388,6 +5388,44 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     });
   }
 
+  void distributeLayers({required bool horizontal}) {
+    final items = design.layers
+        .where((x) => selectedIds.contains(x.id) && x.isBack == showBack && !x.locked)
+        .toList();
+    if (items.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Distribute ke liye kam se kam 3 unlocked objects select karein.')),
+      );
+      return;
+    }
+    items.sort((a, b) => horizontal ? a.x.compareTo(b.x) : a.y.compareTo(b.y));
+    final first = items.first;
+    final last = items.last;
+    final firstStart = horizontal ? first.x : first.y;
+    final lastEnd = horizontal ? last.x + last.width : last.y + last.height;
+    final totalSize = items.fold<double>(0, (sum, item) => sum + (horizontal ? item.width : item.height));
+    final gap = (lastEnd - firstStart - totalSize) / (items.length - 1);
+    if (gap < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Objects overlap too much; increase the outer spacing first.')),
+      );
+      return;
+    }
+    recordUndo();
+    setState(() {
+      var cursor = firstStart;
+      for (final item in items) {
+        if (horizontal) {
+          item.x = cursor;
+          cursor += item.width + gap;
+        } else {
+          item.y = cursor;
+          cursor += item.height + gap;
+        }
+      }
+    });
+  }
+
   void changeLayer(void Function(CardLayer) action) {
     final l = selectedLayer;
     if (l == null) return;
@@ -5519,6 +5557,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           IconButton(tooltip: 'Align top', onPressed: () => alignLayer('top'), icon: const Icon(Icons.vertical_align_top)),
           IconButton(tooltip: 'Center vertically', onPressed: () => alignLayer('middle'), icon: const Icon(Icons.vertical_align_center)),
           IconButton(tooltip: 'Align bottom', onPressed: () => alignLayer('bottom'), icon: const Icon(Icons.vertical_align_bottom)),
+          IconButton(tooltip: 'Distribute horizontally (3+ objects)', onPressed: () => distributeLayers(horizontal: true), icon: const Icon(Icons.distribute_horizontal_center)),
+          IconButton(tooltip: 'Distribute vertically (3+ objects)', onPressed: () => distributeLayers(horizontal: false), icon: const Icon(Icons.distribute_vertical_center)),
         ]),
         slider('Rotation', l.rotation, -180, 180, (v) => setState(() => l.rotation = v)),
         slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
@@ -5687,16 +5727,30 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                           double bestDx = 5.0, bestDy = 5.0;
                           double? guideX, guideY;
                           final movingSet = movingIds.toSet();
-                          for (final peer in design.layers.where((p) => p.visible && p.isBack == showBack && !movingSet.contains(p.id))) {
+                          final candidateX = nx;
+                          final candidateY = ny;
+                          final ownXs = <double>[candidateX, candidateX + layer.width / 2, candidateX + layer.width];
+                          final ownYs = <double>[candidateY, candidateY + layer.height / 2, candidateY + layer.height];
+                          for (final peer in design.layers.where((p) => p.visible && p.isBack == showBack && !p.locked && !movingSet.contains(p.id))) {
                             final peerXs = <double>[peer.x, peer.x + peer.width / 2, peer.x + peer.width];
                             final peerYs = <double>[peer.y, peer.y + peer.height / 2, peer.y + peer.height];
-                            final ownXs = <double>[nx, nx + layer.width / 2, nx + layer.width];
-                            final ownYs = <double>[ny, ny + layer.height / 2, ny + layer.height];
-                            for (final own in ownXs) { for (final target in peerXs) { final delta = target - own; if (delta.abs() < bestDx) { bestDx = delta.abs(); nx += delta; guideX = target; } } }
-                            for (final own in ownYs) { for (final target in peerYs) { final delta = target - own; if (delta.abs() < bestDy) { bestDy = delta.abs(); ny += delta; guideY = target; } } }
+                            for (final own in ownXs) {
+                              for (final target in peerXs) {
+                                final delta = target - own;
+                                if (delta.abs() < bestDx) { bestDx = delta.abs(); guideX = target; }
+                              }
+                            }
+                            for (final own in ownYs) {
+                              for (final target in peerYs) {
+                                final delta = target - own;
+                                if (delta.abs() < bestDy) { bestDy = delta.abs(); guideY = target; }
+                              }
+                            }
                           }
-                          smartVerticalGuides = guideX == null ? <double>[] : <double>[guideX];
-                          smartHorizontalGuides = guideY == null ? <double>[] : <double>[guideY];
+                          if (guideX != null) nx = candidateX + (guideX! - ownXs.reduce((a, b) => (a - guideX!).abs() < (b - guideX!).abs() ? a : b));
+                          if (guideY != null) ny = candidateY + (guideY! - ownYs.reduce((a, b) => (a - guideY!).abs() < (b - guideY!).abs() ? a : b));
+                          smartVerticalGuides = guideX == null ? <double>[] : <double>[guideX!];
+                          smartHorizontalGuides = guideY == null ? <double>[] : <double>[guideY!];
                         } else { smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }
                         layer.x = nx.clamp(0.0, baseW).toDouble();
                         layer.y = ny.clamp(0.0, baseH).toDouble();
