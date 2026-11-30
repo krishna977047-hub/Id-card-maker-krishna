@@ -11690,6 +11690,9 @@ class _MainShellState extends State<MainShell> {
                                 (v) => sel.borderWidth = v),
                             _colorPickerRow('Border Color', sel.borderColor,
                                 (c) => sel.borderColor = c),
+                            if (sel.type == 'rect')
+                              _sliderRow('Corner Radius', sel.borderRadius, 0, 60,
+                                  (v) => sel.borderRadius = v),
                           ],
                         ],
                       ),
