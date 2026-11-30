@@ -5368,10 +5368,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         if (mode == 'middle') item.y = ((design.isHorizontal ? 216.0 : 344.0) - item.height) / 2;
         if (mode == 'bottom') item.y = (design.isHorizontal ? 216.0 : 344.0) - item.height;
       } else {
-        final left = items.map((x) => x.x).reduce(math.min);
-        final top = items.map((x) => x.y).reduce(math.min);
-        final right = items.map((x) => x.x + x.width).reduce(math.max);
-        final bottom = items.map((x) => x.y + x.height).reduce(math.max);
+        final left = items.map((x) => x.x).reduce((a, b) => a < b ? a : b);
+        final top = items.map((x) => x.y).reduce((a, b) => a < b ? a : b);
+        final right = items.map((x) => x.x + x.width).reduce((a, b) => a > b ? a : b);
+        final bottom = items.map((x) => x.y + x.height).reduce((a, b) => a > b ? a : b);
         for (final item in items) {
           if (mode == 'left') item.x = left;
           if (mode == 'center') item.x = (left + right - item.width) / 2;
