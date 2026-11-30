@@ -26,7 +26,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
 - [ ] Image crop, fit/fill, clipping masks and image positioning.
 - [ ] Image adjustments: brightness, contrast, saturation and grayscale.
-- [ ] Text controls: font family/size/weight, line spacing, letter spacing, paragraph alignment and text box fitting.
+- [x] Text inspector controls: font family, size, bold, italic, underline and left/center/right paragraph alignment.
+- [ ] Advanced typography: line spacing, letter spacing and text box fitting.
 - [ ] Exact geometry inspector: X/Y/W/H, aspect lock, rotation and unit selection.
 - [ ] Canvas pan/hand tool, zoom-to-selection and fit-to-page.
 - [ ] Clipboard copy/paste and duplicate with predictable offsets.
