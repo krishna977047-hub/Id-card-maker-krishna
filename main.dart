@@ -3353,6 +3353,16 @@ class PdfEngine {
     for (final l in d.layers.where((e) => e.isBack == isBack)) {
       pw.Widget child;
       if (l.type == 'text') {
+        final pdfLines = l.text.split('\\n');
+        final longestLine = pdfLines.fold<int>(0, (m, line) => math.max(m, line.length));
+        final estimatedTextWidth = longestLine * l.fontSize * 0.55 + math.max(0, longestLine - 1) * l.letterSpacing;
+        final estimatedTextHeight = pdfLines.length * l.fontSize * l.lineSpacing * 1.2;
+        final autoFitScale = l.textAutoFit
+            ? math.min(1.0, math.min(
+                (l.width / math.max(1.0, estimatedTextWidth)),
+                (l.height / math.max(1.0, estimatedTextHeight)),
+              )).clamp(0.1, 1.0).toDouble()
+            : 1.0;
         child = pw.Container(
           width: l.width * sx,
           height: l.height * sy,
@@ -3368,8 +3378,10 @@ class PdfEngine {
                 : (l.textAlign == 'right' ? pw.TextAlign.right : pw.TextAlign.left),
             style: pw.TextStyle(
               font: customFont,
-              fontSize: l.fontSize * sx,
+              fontSize: l.fontSize * autoFitScale * sx,
               fontWeight: l.bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              letterSpacing: l.letterSpacing * sx,
+              lineSpacing: l.lineSpacing,
               color: PdfColor.fromInt(l.color),
             ),
           ),
