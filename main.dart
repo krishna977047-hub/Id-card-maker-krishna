@@ -1206,11 +1206,22 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0]) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes, double smoothing = 0.0, List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false]) {
   if (type == 'freehand' || type == 'bezier') {
     final points = nodes ?? const <Offset>[];
     String pathData;
-    if (points.length < 3 || smoothing <= 0.001) {
+    if (type == 'bezier' && points.length >= 2 && inHandles?.length == points.length && outHandles?.length == points.length) {
+      final buffer = StringBuffer('M ${(points.first.dx * 100).toStringAsFixed(2)} ${(points.first.dy * 100).toStringAsFixed(2)}');
+      final segmentCount = closed ? points.length : points.length - 1;
+      for (int i = 0; i < segmentCount; i++) {
+        final j = (i + 1) % points.length;
+        final p = points[i], next = points[j];
+        final c1 = p + outHandles![i], c2 = next + inHandles![j];
+        buffer.write(' C ${(c1.dx * 100).toStringAsFixed(2)} ${(c1.dy * 100).toStringAsFixed(2)} ${(c2.dx * 100).toStringAsFixed(2)} ${(c2.dy * 100).toStringAsFixed(2)} ${(next.dx * 100).toStringAsFixed(2)} ${(next.dy * 100).toStringAsFixed(2)}');
+      }
+      if (closed) buffer.write(' Z');
+      pathData = buffer.toString();
+    } else if (points.length < 3 || smoothing <= 0.001) {
       pathData = points.map((p) => '${(p.dx * 100).toStringAsFixed(2)},${(p.dy * 100).toStringAsFixed(2)}').toList().asMap().entries.map((e) => '${e.key == 0 ? 'M' : 'L'} ${e.value}').join(' ');
     } else {
       final buffer = StringBuffer('M ${(points.first.dx * 100).toStringAsFixed(2)} ${(points.first.dy * 100).toStringAsFixed(2)}');
@@ -1246,9 +1257,19 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="${points.join(' ')}" fill="$fillHex" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}"/></svg>';
 }
 
-Path _editorFreehandPath(List<Offset> points, double smoothing) {
+Path _editorFreehandPath(List<Offset> points, double smoothing, [List<Offset>? inHandles, List<Offset>? outHandles, bool closed = false]) {
   if (points.isEmpty) return Path();
   final path = Path()..moveTo(points.first.dx, points.first.dy);
+  if (inHandles?.length == points.length && outHandles?.length == points.length) {
+    final segmentCount = closed ? points.length : points.length - 1;
+    for (int i = 0; i < segmentCount; i++) {
+      final j = (i + 1) % points.length;
+      final c1 = points[i] + outHandles![i], c2 = points[j] + inHandles![j];
+      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, points[j].dx, points[j].dy);
+    }
+    if (closed) path.close();
+    return path;
+  }
   if (points.length < 3 || smoothing <= 0.001) {
     for (final point in points.skip(1)) { path.lineTo(point.dx, point.dy); }
     return path;
@@ -1272,13 +1293,18 @@ class _EditorShapePainter extends CustomPainter {
   final double strokeWidth;
   final List<Offset> nodes;
   final double smoothing;
-  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0]);
+  final List<Offset> inHandles;
+  final List<Offset> outHandles;
+  final bool closed;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false]);
   @override
   void paint(Canvas canvas, Size size) {
     if (type == 'freehand' || type == 'bezier') {
       if (nodes.isEmpty) return;
       final points = nodes.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
-      final path = _editorFreehandPath(points, smoothing);
+      final scaledIn = inHandles.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
+      final scaledOut = outHandles.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
+      final path = _editorFreehandPath(points, smoothing, scaledIn, scaledOut, closed);
       canvas.drawPath(path, Paint()..color = Color(fillColor)..style = PaintingStyle.stroke..strokeWidth = strokeWidth.clamp(0.5, 20)..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
       return;
     }
@@ -1324,6 +1350,9 @@ class CardLayer {
   String? groupId;
   List<Offset> customNodes;
   double strokeSmoothing;
+  List<Offset> customInHandles;
+  List<Offset> customOutHandles;
+  bool closedPath;
 
   CardLayer({
     required this.id,
@@ -1357,6 +1386,9 @@ class CardLayer {
     this.groupId,
     this.customNodes = const <Offset>[],
     this.strokeSmoothing = 0.0,
+    this.customInHandles = const <Offset>[],
+    this.customOutHandles = const <Offset>[],
+    this.closedPath = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -1391,6 +1423,9 @@ class CardLayer {
         'groupId': groupId,
         'customNodes': customNodes.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
         'strokeSmoothing': strokeSmoothing,
+        'customInHandles': customInHandles.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
+        'customOutHandles': customOutHandles.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
+        'closedPath': closedPath,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1425,6 +1460,9 @@ class CardLayer {
         groupId: m['groupId']?.toString(),
         customNodes: (m['customNodes'] is List) ? (m['customNodes'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.5) as num).toDouble().clamp(0.0, 1.0), ((p['y'] ?? 0.5) as num).toDouble().clamp(0.0, 1.0))).toList() : <Offset>[],
         strokeSmoothing: ((m['strokeSmoothing'] ?? 0.0) as num).clamp(0.0, 1.0).toDouble(),
+        customInHandles: (m['customInHandles'] is List) ? (m['customInHandles'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0), ((p['y'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0))).toList() : <Offset>[],
+        customOutHandles: (m['customOutHandles'] is List) ? (m['customOutHandles'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0), ((p['y'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0))).toList() : <Offset>[],
+        closedPath: (m['closedPath'] ?? false) == true,
       );
 }
 
@@ -3258,7 +3296,7 @@ class PdfEngine {
           color: PdfColor.fromInt(l.color),
         );
       } else if (l.type == 'freehand' || l.type == 'bezier') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.color, l.borderWidth * sx, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes)));
       } else if (l.type == 'image') {
@@ -4407,7 +4445,7 @@ class LiveIdCardView extends StatelessWidget {
           color: Color(l.color),
         );
       } else if (l.type == 'freehand' || l.type == 'bezier') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing)));
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath)));
       } else if (l.type == 'polygon' || l.type == 'star' || l.type == 'bezier') {
         child = SizedBox(
           width: l.width,
@@ -5452,6 +5490,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   double brushSmoothing = 0.35;
   final List<Offset> freehandDraft = <Offset>[];
   bool penMode = false;
+  bool penClosedDraft = false;
   final List<Offset> penDraft = <Offset>[];
   List<double> smartVerticalGuides = <double>[];
   List<double> smartHorizontalGuides = <double>[];
@@ -5587,10 +5626,21 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       ((p.dy - minY) / height).clamp(0.0, 1.0).toDouble(),
     )).toList();
     final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final inHandles = <Offset>[];
+    final outHandles = <Offset>[];
+    for (int i = 0; i < normalized.length; i++) {
+      final bool first = i == 0, last = i == normalized.length - 1;
+      final prev = first ? (penClosedDraft ? normalized.last : normalized.first) : normalized[i - 1];
+      final next = last ? (penClosedDraft ? normalized.first : normalized.last) : normalized[i + 1];
+      final tangent = Offset((next.dx - prev.dx) / 6.0, (next.dy - prev.dy) / 6.0);
+      inHandles.add(first && !penClosedDraft ? Offset.zero : Offset(-tangent.dx, -tangent.dy));
+      outHandles.add(last && !penClosedDraft ? Offset.zero : tangent);
+    }
     final layer = CardLayer(
       id: id, type: 'bezier', isBack: showBack, x: minX, y: minY,
       width: width, height: height, color: design.accentColor,
       borderWidth: 2.5, customNodes: normalized, strokeSmoothing: 1.0,
+      customInHandles: inHandles, customOutHandles: outHandles, closedPath: penClosedDraft,
     );
     setState(() { design.layers.add(layer); selectedId = id; selectedIds..clear()..add(id); });
   }
@@ -5904,8 +5954,19 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         if (l.type == 'freehand' || l.type == 'bezier') ...[
           const SizedBox(height: 8),
           slider(l.type == 'bezier' ? 'Pen stroke width' : 'Brush width', l.borderWidth, 0.5, 12, (v) => setState(() => l.borderWidth = v)),
-          slider(l.type == 'bezier' ? 'Curve smoothing' : 'Stroke smoothing', l.strokeSmoothing, 0.0, 1.0, (v) => setState(() => l.strokeSmoothing = v)),
-          Text(l.type == 'bezier' ? 'Select the Pen path and drag anchor nodes to reshape its smooth curve. Color is controlled below.' : 'Brush color is controlled by Fill / Text color below. Smoothing is saved with the vector stroke and used in PDF export.', style: const TextStyle(fontSize: 10, color: Colors.white54)),
+          if (l.type == 'bezier') ...[
+            SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Closed path', style: TextStyle(fontSize: 12)), value: l.closedPath, onChanged: (v) => changeLayer((x) => x.closedPath = v)),
+            const Text('BEZIER TANGENT HANDLES', style: TextStyle(fontSize: 10, color: Colors.amber, fontWeight: FontWeight.bold)),
+            ...List.generate(l.customNodes.length, (i) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Anchor ${i + 1} • incoming', style: const TextStyle(fontSize: 10, color: Colors.white70)),
+              slider('In X', l.customInHandles.length == l.customNodes.length ? l.customInHandles[i].dx : 0.0, -0.5, 0.5, (v) => setState(() { while (l.customInHandles.length < l.customNodes.length) { l.customInHandles.add(Offset.zero); } l.customInHandles[i] = Offset(v, l.customInHandles[i].dy); })),
+              slider('In Y', l.customInHandles.length == l.customNodes.length ? l.customInHandles[i].dy : 0.0, -0.5, 0.5, (v) => setState(() { while (l.customInHandles.length < l.customNodes.length) { l.customInHandles.add(Offset.zero); } l.customInHandles[i] = Offset(l.customInHandles[i].dx, v); })),
+              Text('Anchor ${i + 1} • outgoing', style: const TextStyle(fontSize: 10, color: Colors.white70)),
+              slider('Out X', l.customOutHandles.length == l.customNodes.length ? l.customOutHandles[i].dx : 0.0, -0.5, 0.5, (v) => setState(() { while (l.customOutHandles.length < l.customNodes.length) { l.customOutHandles.add(Offset.zero); } l.customOutHandles[i] = Offset(v, l.customOutHandles[i].dy); })),
+              slider('Out Y', l.customOutHandles.length == l.customNodes.length ? l.customOutHandles[i].dy : 0.0, -0.5, 0.5, (v) => setState(() { while (l.customOutHandles.length < l.customNodes.length) { l.customOutHandles.add(Offset.zero); } l.customOutHandles[i] = Offset(l.customOutHandles[i].dx, v); })),
+            ])),
+          ],
+          Text(l.type == 'bezier' ? 'Each anchor has independent incoming/outgoing curve controls. Drag anchors on canvas; fine-tune tangent X/Y here. Closed path joins the last anchor to the first.' : 'Brush color is controlled by Fill / Text color below. Smoothing is saved with the vector stroke and used in PDF export.', style: const TextStyle(fontSize: 10, color: Colors.white54)),
         ],
         if (l.type == 'image') ...[
           const SizedBox(height: 8),
@@ -6093,10 +6154,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           tool(Icons.hexagon_outlined, 'Polygon', () => addLayer('polygon')),
           tool(Icons.star_outline, 'Star', () => addLayer('star')),
           tool(Icons.edit, 'Pencil', () => setState(() { freehandMode = !freehandMode; penMode = false; penDraft.clear(); freehandDraft.clear(); selectedId = null; selectedIds.clear(); })),
-          tool(Icons.timeline, 'Pen', () => setState(() { penMode = !penMode; freehandMode = false; freehandDraft.clear(); penDraft.clear(); selectedId = null; selectedIds.clear(); })),
+          tool(Icons.timeline, 'Pen', () => setState(() { penMode = !penMode; freehandMode = false; freehandDraft.clear(); penDraft.clear(); penClosedDraft = false; selectedId = null; selectedIds.clear(); })),
           if (penMode) ...[
+            tool(penClosedDraft ? Icons.check_box : Icons.check_box_outline_blank, 'Close path', () => setState(() => penClosedDraft = !penClosedDraft)),
             tool(Icons.check, 'Finish', () => finishPen(baseW, baseH)),
-            tool(Icons.close, 'Cancel', () => setState(() { penMode = false; penDraft.clear(); })),
+            tool(Icons.close, 'Cancel', () => setState(() { penMode = false; penDraft.clear(); penClosedDraft = false; })),
           ],
           tool(Icons.horizontal_rule, 'Line', () => addLayer('line')),
           tool(Icons.image_outlined, 'Image', addImage),
