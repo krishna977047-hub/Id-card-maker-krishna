@@ -5647,6 +5647,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   late CardDesign design;
   String? selectedId;
   final Set<String> selectedIds = <String>{};
+  final List<CardLayer> _clipboardLayers = <CardLayer>[];
+  int _pasteCascade = 0;
   bool showBack = false;
   bool showGrid = true;
   bool snapToGrid = false;
@@ -5988,6 +5990,44 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     });
   }
 
+  void copySelection() {
+    final ids = selectedIds.isNotEmpty ? selectedIds.toSet() : (selectedId == null ? <String>{} : <String>{selectedId!});
+    final selected = design.layers.where((layer) => ids.contains(layer.id) && layer.isBack == showBack).toList();
+    if (selected.isEmpty) return;
+    _clipboardLayers
+      ..clear()
+      ..addAll(selected.map((layer) => CardLayer.fromJson(layer.toJson())));
+    _pasteCascade = 0;
+  }
+
+  void pasteSelection() {
+    if (_clipboardLayers.isEmpty) return;
+    recordUndo();
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final groupMap = <String, String>{};
+    final copies = <CardLayer>[];
+    final maxX = design.isHorizontal ? 344.0 : 216.0;
+    final maxY = design.isHorizontal ? 216.0 : 344.0;
+    final offset = 10.0 * (++_pasteCascade);
+    for (final original in _clipboardLayers) {
+      final copy = CardLayer.fromJson(original.toJson());
+      copy.id = 'editor_${stamp}_${copies.length}';
+      copy.isBack = showBack;
+      if (copy.groupId != null) {
+        groupMap.putIfAbsent(copy.groupId!, () => 'group_${stamp}_${groupMap.length}');
+        copy.groupId = groupMap[copy.groupId!];
+      }
+      copy.x = (copy.x + offset).clamp(0.0, maxX - copy.width).toDouble();
+      copy.y = (copy.y + offset).clamp(0.0, maxY - copy.height).toDouble();
+      copies.add(copy);
+    }
+    setState(() {
+      design.layers.addAll(copies);
+      selectedIds..clear()..addAll(copies.map((layer) => layer.id));
+      selectedId = copies.isEmpty ? null : copies.last.id;
+    });
+  }
+
   void duplicateLayer() {
     final sourceIds = selectedIds.isNotEmpty ? selectedIds.toList() : (selectedLayer == null ? <String>[] : <String>[selectedLayer!.id]);
     if (sourceIds.isEmpty) return;
@@ -6297,6 +6337,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     final control = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
     final shift = HardwareKeyboard.instance.isShiftPressed;
 
+    if (control && key == LogicalKeyboardKey.keyC) { copySelection(); return KeyEventResult.handled; }
+    if (control && key == LogicalKeyboardKey.keyV) { pasteSelection(); return KeyEventResult.handled; }
     if (control && key == LogicalKeyboardKey.keyZ) { undo(); return KeyEventResult.handled; }
     if (control && key == LogicalKeyboardKey.keyY) { redo(); return KeyEventResult.handled; }
     if (control && key == LogicalKeyboardKey.keyD) { duplicateLayer(); return KeyEventResult.handled; }
