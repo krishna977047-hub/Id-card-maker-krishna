@@ -46,7 +46,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Keep current editor as fallback until new editor parity is proven.
 
 ## 4. Print and export
-- [ ] High-resolution PNG export with selectable DPI/scale.
+- [~] Single-card PNG export offers 150/300/450/600 DPI (CI passed); bulk PNG ZIP now has the same selectable DPI and is awaiting CI verification.
 - [ ] Print-ready PDF export with correct physical dimensions.
 - [ ] Front/back page ordering and alignment verification.
 - [ ] Bleed, trim, safe-area and crop-mark guides.
@@ -83,6 +83,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46473572543` on commit `fbc1fa46557d98cf285a00befb6f2bea3ed74430`: single-card selectable DPI PNG export type fix passed all three jobs, including Windows analyzer, release build and portable ZIP packaging.
 - Run `46470902411` on commit `b8394ab098cfd48cd951d9a887d74465747f7b0f`: editable layer names and multi-select layer ordering passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46469511759` on commit `72ef38a77aef2150f8b6394111003d2c1866aa2a`: radial-gradient live painter wiring passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46461430158` on commit `5561f5784105bc69e94446ae1f6f053f3faadd4c`: multi-object clipboard toolbar actions and safe paste bounds passed all three jobs.
