@@ -1333,7 +1333,7 @@ class _EditorShapePainter extends CustomPainter {
         ..strokeJoin = join == 'miter' ? StrokeJoin.miter : (join == 'bevel' ? StrokeJoin.bevel : StrokeJoin.round);
       if (closed && strokeAlignment != 'center') {
         canvas.save();
-        canvas.clipPath(path, clipOp: strokeAlignment == 'inside' ? ClipOp.intersect : ClipOp.difference);
+        canvas.clipPath(strokeAlignment == 'inside' ? path : Path.combine(PathOperation.difference, Path()..addRect(Offset.zero & size), path));
       }
       if (dash == 'solid') { canvas.drawPath(path, paint); } else {
         final pattern = dash == 'dotted' ? <double>[0.1, width * 2.4] : <double>[width * 6, width * 4];
@@ -1364,7 +1364,7 @@ class _EditorShapePainter extends CustomPainter {
         ..strokeJoin = join == 'miter' ? StrokeJoin.miter : (join == 'bevel' ? StrokeJoin.bevel : StrokeJoin.round);
       if (alignClosed && strokeAlignment != 'center') {
         canvas.save();
-        canvas.clipPath(path, clipOp: strokeAlignment == 'inside' ? ClipOp.intersect : ClipOp.difference);
+        canvas.clipPath(strokeAlignment == 'inside' ? path : Path.combine(PathOperation.difference, Path()..addRect(Offset.zero & size), path));
       }
       if (dash == 'solid') { canvas.drawPath(path, paint); } else {
         final pattern = dash == 'dotted' ? <double>[0.1, width * 2.4] : <double>[width * 6, width * 4];
