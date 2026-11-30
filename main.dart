@@ -1242,7 +1242,7 @@ class _EditorShapePainter extends CustomPainter {
     }
   }
   @override
-  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth;
+  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || nodes.toString() != old.nodes.toString();
 }
 
 class CardLayer {
