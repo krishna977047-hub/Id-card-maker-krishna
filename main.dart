@@ -1318,7 +1318,11 @@ class _EditorShapePainter extends CustomPainter {
   final bool gradientRadial;
   final double fillOpacity;
   final String strokeAlignment;
-  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false, this.dash = 'solid', this.cap = 'round', this.join = 'round', this.gradientColor = 0xFF2563EB, this.gradientEnabled = false, this.gradientVertical = false, this.gradientRadial = false, this.fillOpacity = 1.0, this.strokeAlignment = 'center']);
+  final double shadowBlur;
+  final double shadowOffsetX;
+  final double shadowOffsetY;
+  final int shadowColor;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[], this.smoothing = 0.0, this.inHandles = const <Offset>[], this.outHandles = const <Offset>[], this.closed = false, this.dash = 'solid', this.cap = 'round', this.join = 'round', this.gradientColor = 0xFF2563EB, this.gradientEnabled = false, this.gradientVertical = false, this.gradientRadial = false, this.fillOpacity = 1.0, this.strokeAlignment = 'center', this.shadowBlur = 0.0, this.shadowOffsetX = 0.0, this.shadowOffsetY = 0.0, this.shadowColor = 0x66000000]);
   @override
   void paint(Canvas canvas, Size size) {
     if (type == 'freehand' || type == 'bezier') {
@@ -1352,6 +1356,9 @@ class _EditorShapePainter extends CustomPainter {
     }
     final path = _editorRegularShapePath(size, star: type == 'star', nodes: nodes);
     final bool alignClosed = type == 'polygon' || type == 'star' || closed;
+    if (shadowBlur > 0 && (type == 'polygon' || type == 'star' || (type == 'bezier' && closed))) {
+      canvas.drawShadow(path.shift(Offset(shadowOffsetX, shadowOffsetY)), Color(shadowColor), shadowBlur, true);
+    }
     final fillPaint = Paint()..style = PaintingStyle.fill;
     if (gradientEnabled) {
       fillPaint.shader = (gradientRadial ? RadialGradient(colors: [Color(fillColor).withOpacity(fillOpacity), Color(gradientColor).withOpacity(fillOpacity)]) : LinearGradient(colors: [Color(fillColor).withOpacity(fillOpacity), Color(gradientColor).withOpacity(fillOpacity)], begin: gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: gradientVertical ? Alignment.bottomCenter : Alignment.centerRight)).createShader(Offset.zero & size);
@@ -1382,7 +1389,7 @@ class _EditorShapePainter extends CustomPainter {
     }
   }
   @override
-  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || dash != old.dash || cap != old.cap || join != old.join || gradientColor != old.gradientColor || gradientEnabled != old.gradientEnabled || gradientVertical != old.gradientVertical || gradientRadial != old.gradientRadial || fillOpacity != old.fillOpacity || strokeAlignment != old.strokeAlignment || smoothing != old.smoothing || closed != old.closed || nodes.toString() != old.nodes.toString() || inHandles.toString() != old.inHandles.toString() || outHandles.toString() != old.outHandles.toString();
+  bool shouldRepaint(covariant _EditorShapePainter old) => type != old.type || fillColor != old.fillColor || strokeColor != old.strokeColor || strokeWidth != old.strokeWidth || dash != old.dash || cap != old.cap || join != old.join || gradientColor != old.gradientColor || gradientEnabled != old.gradientEnabled || gradientVertical != old.gradientVertical || gradientRadial != old.gradientRadial || fillOpacity != old.fillOpacity || strokeAlignment != old.strokeAlignment || shadowBlur != old.shadowBlur || shadowOffsetX != old.shadowOffsetX || shadowOffsetY != old.shadowOffsetY || shadowColor != old.shadowColor || smoothing != old.smoothing || closed != old.closed || nodes.toString() != old.nodes.toString() || inHandles.toString() != old.inHandles.toString() || outHandles.toString() != old.outHandles.toString();
 }
 
 class CardLayer {
@@ -4655,7 +4662,7 @@ class LiveIdCardView extends StatelessWidget {
           width: l.width,
           height: l.height,
           child: Stack(clipBehavior: Clip.none, children: [
-            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment))),
+            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment, l.shadowBlur, l.shadowOffsetX, l.shadowOffsetY, l.shadowColor))),
             if (isSel && onNodeDrag != null && (l.type == 'bezier' ? l.customNodes.length >= 2 : l.customNodes.length >= 3))
               for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++)
                 Positioned(
@@ -6405,10 +6412,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         ]),
         slider('Rotation', l.rotation, -180, 180, (v) => setState(() => l.rotation = v)),
         slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
-        if (l.type == 'rect' || l.type == 'circle') ...[
-          slider('Shadow blur', l.shadowBlur, 0, 30, (v) => setState(() => l.shadowBlur = v)),
-          slider('Shadow X offset', l.shadowOffsetX, -30, 30, (v) => setState(() => l.shadowOffsetX = v)),
-          slider('Shadow Y offset', l.shadowOffsetY, -30, 30, (v) => setState(() => l.shadowOffsetY = v)),
+        if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star' || (l.type == 'bezier' && l.closedPath)) ...[
+          slider('Shadow blur', l.shadowBlur, 0, 30, (v) => changeLayer((x) => x.shadowBlur = v)),
+          slider('Shadow X offset', l.shadowOffsetX, -30, 30, (v) => changeLayer((x) => x.shadowOffsetX = v)),
+          slider('Shadow Y offset', l.shadowOffsetY, -30, 30, (v) => changeLayer((x) => x.shadowOffsetY = v)),
+          colors('Shadow color', l.shadowColor, (c) => changeLayer((x) => x.shadowColor = c)),
         ],
         const Divider(color: Colors.white12),
         colors('Fill / Text color', l.color, (c) => l.color = c),
