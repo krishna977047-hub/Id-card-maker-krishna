@@ -5353,16 +5353,34 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   }
 
   void alignLayer(String mode) {
+    final targets = design.layers.where((x) => selectedIds.contains(x.id) && x.isBack == showBack && !x.locked).toList();
     final l = selectedLayer;
-    if (l == null) return;
+    if (targets.isEmpty && l == null) return;
+    final items = targets.isNotEmpty ? targets : <CardLayer>[l!];
     recordUndo();
     setState(() {
-      if (mode == 'left') l.x = 0;
-      if (mode == 'center') l.x = ((design.isHorizontal ? 344.0 : 216.0) - l.width) / 2;
-      if (mode == 'right') l.x = (design.isHorizontal ? 344.0 : 216.0) - l.width;
-      if (mode == 'top') l.y = 0;
-      if (mode == 'middle') l.y = ((design.isHorizontal ? 216.0 : 344.0) - l.height) / 2;
-      if (mode == 'bottom') l.y = (design.isHorizontal ? 216.0 : 344.0) - l.height;
+      if (items.length == 1) {
+        final item = items.first;
+        if (mode == 'left') item.x = 0;
+        if (mode == 'center') item.x = ((design.isHorizontal ? 344.0 : 216.0) - item.width) / 2;
+        if (mode == 'right') item.x = (design.isHorizontal ? 344.0 : 216.0) - item.width;
+        if (mode == 'top') item.y = 0;
+        if (mode == 'middle') item.y = ((design.isHorizontal ? 216.0 : 344.0) - item.height) / 2;
+        if (mode == 'bottom') item.y = (design.isHorizontal ? 216.0 : 344.0) - item.height;
+      } else {
+        final left = items.map((x) => x.x).reduce(math.min);
+        final top = items.map((x) => x.y).reduce(math.min);
+        final right = items.map((x) => x.x + x.width).reduce(math.max);
+        final bottom = items.map((x) => x.y + x.height).reduce(math.max);
+        for (final item in items) {
+          if (mode == 'left') item.x = left;
+          if (mode == 'center') item.x = (left + right - item.width) / 2;
+          if (mode == 'right') item.x = right - item.width;
+          if (mode == 'top') item.y = top;
+          if (mode == 'middle') item.y = (top + bottom - item.height) / 2;
+          if (mode == 'bottom') item.y = bottom - item.height;
+        }
+      }
     });
   }
 
@@ -5374,20 +5392,36 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   }
 
   void deleteLayer() {
-    if (selectedId == null) return;
+    final ids = selectedIds.isNotEmpty ? selectedIds.toSet() : (selectedId == null ? <String>{} : <String>{selectedId!});
+    if (ids.isEmpty) return;
     recordUndo();
-    setState(() { design.layers.removeWhere((e) => e.id == selectedId); selectedId = null; });
+    setState(() {
+      design.layers.removeWhere((e) => ids.contains(e.id));
+      selectedIds.clear();
+      selectedId = null;
+    });
   }
 
   void duplicateLayer() {
-    final l = selectedLayer;
-    if (l == null) return;
+    final sourceIds = selectedIds.isNotEmpty ? selectedIds.toList() : (selectedLayer == null ? <String>[] : <String>[selectedLayer!.id]);
+    if (sourceIds.isEmpty) return;
     recordUndo();
-    final copy = CardLayer.fromJson(l.toJson());
-    copy.id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
-    copy.x = (copy.x + 10).clamp(0.0, 330.0).toDouble();
-    copy.y = (copy.y + 10).clamp(0.0, 330.0).toDouble();
-    setState(() { design.layers.add(copy); selectedId = copy.id; });
+    final groupMap = <String, String>{};
+    final copies = <CardLayer>[];
+    for (final id in sourceIds) {
+      final original = design.layers.firstWhere((x) => x.id == id);
+      final copy = CardLayer.fromJson(original.toJson());
+      copy.id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString() + '_' + copies.length.toString();
+      if (copy.groupId != null) { groupMap.putIfAbsent(copy.groupId!, () => 'group_' + DateTime.now().microsecondsSinceEpoch.toString()); copy.groupId = groupMap[copy.groupId!]; }
+      copy.x = (copy.x + 10).clamp(0.0, 330.0).toDouble();
+      copy.y = (copy.y + 10).clamp(0.0, 330.0).toDouble();
+      copies.add(copy);
+    }
+    setState(() {
+      design.layers.addAll(copies);
+      selectedIds..clear()..addAll(copies.map((x) => x.id));
+      selectedId = copies.isEmpty ? null : copies.last.id;
+    });
   }
 
   void reorderLayer(int direction) {
