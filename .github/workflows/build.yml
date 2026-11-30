@@ -90,7 +90,7 @@ jobs:
           }
           """
           if "tasks.configureEach" not in s or "lintVitalAnalyze" not in s:
-              s += "\\n" + workaround
+              s += "\n" + workaround
           gradle.write_text(s, encoding="utf-8")
           print("Disabled only the crashing Android release lint analysis task.")
           PY
