@@ -1185,7 +1185,12 @@ class Student {
 
 
 
-Path _editorRegularShapePath(Size size, {required bool star, int points = 5}) {
+Path _editorRegularShapePath(Size size, {required bool star, int points = 5, List<Offset>? nodes}) {
+  if (nodes != null && nodes.length >= 3) {
+    final path = Path()..moveTo(nodes.first.dx * size.width, nodes.first.dy * size.height);
+    for (final node in nodes.skip(1)) { path.lineTo(node.dx * size.width, node.dy * size.height); }
+    return path..close();
+  }
   final int count = star ? points * 2 : points;
   final double cx = size.width / 2;
   final double cy = size.height / 2;
@@ -1201,16 +1206,20 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5}) {
   return path..close();
 }
 
-String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth) {
+String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes]) {
   final bool star = type == 'star';
   final int count = star ? 10 : 6;
   const double outer = 48;
   const double inner = outer * 0.46;
   final points = <String>[];
-  for (int i = 0; i < count; i++) {
-    final double radius = star && i.isOdd ? inner : outer;
-    final double angle = -math.pi / 2 + (2 * math.pi * i / count);
-    points.add('${(50 + math.cos(angle) * radius).toStringAsFixed(2)},${(50 + math.sin(angle) * radius).toStringAsFixed(2)}');
+  if (nodes != null && nodes.length >= 3) {
+    for (final node in nodes) { points.add('${(node.dx * 100).toStringAsFixed(2)},${(node.dy * 100).toStringAsFixed(2)}'); }
+  } else {
+    for (int i = 0; i < count; i++) {
+      final double radius = star && i.isOdd ? inner : outer;
+      final double angle = -math.pi / 2 + (2 * math.pi * i / count);
+      points.add('${(50 + math.cos(angle) * radius).toStringAsFixed(2)},${(50 + math.sin(angle) * radius).toStringAsFixed(2)}');
+    }
   }
   final String fillHex = '#${(fill & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   final String strokeHex = '#${(stroke & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
@@ -1222,10 +1231,11 @@ class _EditorShapePainter extends CustomPainter {
   final int fillColor;
   final int strokeColor;
   final double strokeWidth;
-  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth);
+  final List<Offset> nodes;
+  const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[]]);
   @override
   void paint(Canvas canvas, Size size) {
-    final path = _editorRegularShapePath(size, star: type == 'star');
+    final path = _editorRegularShapePath(size, star: type == 'star', nodes: nodes);
     canvas.drawPath(path, Paint()..color = Color(fillColor));
     if (strokeWidth > 0) {
       canvas.drawPath(path, Paint()..style = PaintingStyle.stroke..strokeWidth = strokeWidth..color = Color(strokeColor));
@@ -1265,6 +1275,7 @@ class CardLayer {
   bool visible;
   bool locked;
   String? groupId;
+  List<Offset> customNodes;
 
   CardLayer({
     required this.id,
@@ -1296,6 +1307,7 @@ class CardLayer {
     this.visible = true,
     this.locked = false,
     this.groupId,
+    this.customNodes = const <Offset>[],
   });
 
   Map<String, dynamic> toJson() => {
@@ -1328,6 +1340,7 @@ class CardLayer {
         'visible': visible,
         'locked': locked,
         'groupId': groupId,
+        'customNodes': customNodes.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1360,6 +1373,7 @@ class CardLayer {
         visible: (m['visible'] ?? true) == true,
         locked: (m['locked'] ?? false) == true,
         groupId: m['groupId']?.toString(),
+        customNodes: (m['customNodes'] is List) ? (m['customNodes'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.5) as num).toDouble().clamp(0.0, 1.0), ((p['y'] ?? 0.5) as num).toDouble().clamp(0.0, 1.0))).toList() : <Offset>[],
       );
 }
 
@@ -3193,7 +3207,7 @@ class PdfEngine {
           color: PdfColor.fromInt(l.color),
         );
       } else if (l.type == 'polygon' || l.type == 'star') {
-        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx)));
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes)));
       } else if (l.type == 'image') {
         final img = _loadLayerImg(l);
         child = img != null
@@ -4336,7 +4350,7 @@ class LiveIdCardView extends StatelessWidget {
           color: Color(l.color),
         );
       } else if (l.type == 'polygon' || l.type == 'star') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth)));
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.borderColor, l.borderWidth, l.customNodes)));
       } else if (l.type == 'image') {
         final f = _validFile(l.imagePath);
         child = f != null
@@ -5700,6 +5714,40 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         const Text('Select an object on the card or from Layers to edit it.', style: TextStyle(color: Colors.white60, fontSize: 12))
       else ...[
         Text(l.type.toUpperCase() + (l.isBack ? ' • BACK' : ' • FRONT'), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+        if (l.type == 'polygon' || l.type == 'star') ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            const Expanded(child: Text('VECTOR NODES', style: TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.bold))),
+            TextButton.icon(
+              onPressed: () => changeLayer((x) {
+                if (x.customNodes.length >= 3) return;
+                final bool star = x.type == 'star';
+                final int count = star ? 10 : 6;
+                x.customNodes = List<Offset>.generate(count, (i) {
+                  final double radius = star && i.isOdd ? 0.23 : 0.48;
+                  final double angle = -math.pi / 2 + (2 * math.pi * i / count);
+                  return Offset((0.5 + math.cos(angle) * radius).clamp(0.02, 0.98).toDouble(), (0.5 + math.sin(angle) * radius).clamp(0.02, 0.98).toDouble());
+                });
+              }),
+              icon: const Icon(Icons.edit, size: 14),
+              label: Text(l.customNodes.length >= 3 ? 'Nodes enabled' : 'Enable node editing'),
+            ),
+          ]),
+          if (l.customNodes.length >= 3) ...[
+            Text('${l.customNodes.length} editable vertices • normalized 0–100%', style: const TextStyle(fontSize: 10, color: Colors.white54)),
+            ...List.generate(l.customNodes.length, (i) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Node ${i + 1}', style: const TextStyle(fontSize: 10, color: Colors.white70)),
+              slider('X', l.customNodes[i].dx, 0.0, 1.0, (v) => setState(() { l.customNodes[i] = Offset(v, l.customNodes[i].dy); })),
+              slider('Y', l.customNodes[i].dy, 0.0, 1.0, (v) => setState(() { l.customNodes[i] = Offset(l.customNodes[i].dx, v); })),
+            ])),
+            OutlinedButton.icon(
+              onPressed: () => changeLayer((x) => x.customNodes = <Offset>[]),
+              icon: const Icon(Icons.restart_alt, size: 14),
+              label: const Text('Reset to regular shape'),
+            ),
+          ] else
+            const Text('Enable node editing to expose individual vertex controls. Existing polygon and star designs keep their original appearance until enabled.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+        ],
         if (l.type == 'image') ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
