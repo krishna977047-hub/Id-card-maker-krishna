@@ -26,11 +26,11 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
-- [ ] Advanced crop positioning, clipping masks and image positioning.
+- [~] Advanced crop positioning: horizontal/vertical crop controls are saved in CardLayer JSON and applied in live canvas and PDF export; clipping masks and additional image positioning modes remain pending.
 - [x] Image adjustments: brightness, contrast, saturation and grayscale; backward-compatible `CardLayer` defaults preserve original appearance, values persist in JSON, and one cached processor feeds both live canvas and PDF export.
 - [x] Text inspector controls: font family, size, bold, italic, underline and left/center/right paragraph alignment.
-- [ ] Advanced typography: line spacing, letter spacing and text box fitting.
-- [ ] Exact geometry inspector: X/Y/W/H, aspect lock, rotation and unit selection.
+- [~] Advanced typography: line spacing and letter spacing are persisted and applied in the live editor; scale-down text auto-fit is available in the live editor. PDF typography parity and Windows GUI validation remain pending.
+- [~] Exact geometry inspector: X/Y/W/H and rotation controls already exist; aspect-ratio lock is persisted and enforced during on-canvas resize. Unit selection and numeric-field aspect-lock behavior remain pending.
 - [ ] Canvas pan/hand tool, zoom-to-selection and fit-to-page.
 - [ ] Clipboard copy/paste and duplicate with predictable offsets.
 - [ ] Layer ordering, lock, visibility, rename and multi-layer operations.
