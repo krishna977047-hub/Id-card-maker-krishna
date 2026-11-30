@@ -1,0 +1,86 @@
+# CardNova PRO — Master Pending Work Checklist
+
+Last reviewed: 2026-11-30  
+Target: Windows-first professional ID-card design studio. All work stays on `feature/pro-editor-hybrid-audit` until the release gates pass. Keep `main` untouched.
+
+Legend: [x] implemented in the feature branch; [~] implementation exists but still needs validation; [ ] pending.
+
+## 1. Editor foundations
+- [x] Preserve existing CardNova `CardDesign` / `CardLayer` model and legacy JSON compatibility.
+- [x] Existing text, rectangle, circle, line and image insertion/editing.
+- [x] Multi-select, group/ungroup, move selected objects together.
+- [x] Multi-object align, duplicate and delete.
+- [x] Zoom controls and scrollable canvas viewport.
+- [x] Keyboard shortcuts, undo/redo, arrow-key nudging.
+- [x] Rulers and smart alignment guides.
+- [x] Equal horizontal/vertical distribution controls for 3+ selected objects.
+- [~] Validate smart-snap accuracy, locked/hidden-layer behavior, group operations and undo/redo together.
+
+## 2. Advanced vector/design tools
+- [ ] Freehand pencil/brush with editable stroke width, color and smoothing.
+- [ ] Pen tool with Bezier curves, node selection and handle editing.
+- [ ] Polygon, star, rounded rectangle, custom path and duplicate/reflect tools.
+- [ ] Fill modes: solid, linear/radial gradient and transparency.
+- [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
+- [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
+- [ ] Image crop, fit/fill, clipping masks and image positioning.
+- [ ] Image adjustments: brightness, contrast, saturation and grayscale.
+- [ ] Text controls: font family/size/weight, line spacing, letter spacing, paragraph alignment and text box fitting.
+- [ ] Exact geometry inspector: X/Y/W/H, aspect lock, rotation and unit selection.
+- [ ] Canvas pan/hand tool, zoom-to-selection and fit-to-page.
+- [ ] Clipboard copy/paste and duplicate with predictable offsets.
+- [ ] Layer ordering, lock, visibility, rename and multi-layer operations.
+
+## 3. Document and template integration
+- [ ] Engine adapter proof: lossless CardDesign/CardLayer round-trip for supported features.
+- [ ] Preserve unsupported/legacy fields; never silently discard unknown properties.
+- [ ] Open existing templates and saved designs without visual or data changes.
+- [ ] Save as new copy; never overwrite built-in templates accidentally.
+- [ ] Front/back editing with independent layer state and reliable side switching.
+- [ ] Template placeholders and student-data merge remain compatible.
+- [ ] Autosave/recovery and clear unsaved-change handling.
+- [ ] Keep current editor as fallback until new editor parity is proven.
+
+## 4. Print and export
+- [ ] High-resolution PNG export with selectable DPI/scale.
+- [ ] Print-ready PDF export with correct physical dimensions.
+- [ ] Front/back page ordering and alignment verification.
+- [ ] Bleed, trim, safe-area and crop-mark guides.
+- [ ] Multiple cards per sheet with margins, gutters and page setup.
+- [ ] SVG export only for content that can be represented faithfully as vectors.
+- [ ] Verify color, transparency, fonts, image quality and dimensions in exported files.
+
+## 5. Existing app regression — must not break
+- [ ] Excel import: English stays English; no Hindi translation/transliteration; mapping and row counts stable.
+- [ ] Student add/edit/delete/search/class filters remain stable.
+- [ ] Photo matching and manual photo assignment remain stable.
+- [ ] School name, logo, tagline, colors and ID-card fields render correctly.
+- [ ] Existing templates and front/back previews remain unchanged.
+- [ ] Bulk ID generation and batch export remain stable.
+- [ ] Existing PNG/PDF/print output remains compatible.
+- [ ] Old saved designs load; new editor saves safely as a copy.
+
+## 6. Engine and architecture decision
+- [~] Isolated Windows compatibility spikes for `flutter_canvas_editor` and `canvas_editor_flutter`.
+- [ ] Review both spike build/analyzer results and inspect actual Windows runtime interaction.
+- [ ] Compare licensing, SDK constraints, maintenance, performance and feature gaps.
+- [ ] Select engine only if it passes Windows runtime and round-trip tests; otherwise keep/improve native editor.
+- [ ] Do not add an unproven engine to production dependencies.
+- [ ] Refactor editor code into maintainable modules only at safe boundaries; avoid risky wholesale rewrite of monolithic app.
+
+## 7. Release quality gates
+- [ ] All feature-branch CI jobs pass on final commit.
+- [ ] Flutter dependency resolution and analyzer pass with no blocking errors.
+- [ ] Windows release build succeeds from clean checkout.
+- [ ] Portable ZIP/installer generated and artifact integrity checked.
+- [ ] Windows GUI smoke test: launch, open template, edit, save, reopen, import Excel, match photo, export PDF/PNG.
+- [ ] Performance test with a realistic large batch and layered design.
+- [ ] Android compatibility audit/build if Android remains a supported target.
+- [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
+
+## Work order
+1. Finish and inspect current CI; fix failures before stacking risky changes.
+2. Deliver a coherent native-editor advanced-tools batch (shape/path, text/image controls and inspector) with tests.
+3. Complete print/export controls and verify physical output.
+4. Run integration/regression checks against existing Excel, photos, templates and batch workflows.
+5. Decide engine adoption based on evidence, then run final Windows release and GUI smoke tests.
