@@ -22,7 +22,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
 - [~] Custom path/node editing: Pen-created anchors and independent incoming/outgoing cubic Bezier handles are draggable on-canvas; handle coordinates are adjustable per-node in the inspector, and paths can be closed. Click-drag tangent creation during initial drawing and arbitrary path commands remain pending.\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
-- [~] Fill modes: solid fill and editable linear gradients (horizontal/vertical) plus radial gradients are implemented for rectangle, circle, polygon and star layers in the live canvas and PDF/SVG paths; independent fill transparency remains pending. Latest rectangle/circle radial-gradient parity fix is awaiting CI.
+- [x] Fill modes: solid fill and editable linear gradients (horizontal/vertical) plus radial gradients and independent fill transparency are implemented for rectangle, circle, polygon and star layers in live canvas and PDF/SVG paths; transparency CI passed on run `46481492944` (all three jobs). Windows GUI visual validation remains pending.
 - [~] Stroke controls: width, dash pattern, cap and join are editable and render in live canvas/PDF; inside/center/outside stroke alignment remains pending.
 - [~] Object effects: editable shadow blur/offset/color and outline/border render for supported rectangle/circle shapes in live canvas/PDF; broader shape shadow parity and controlled blur remain pending.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
@@ -83,6 +83,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46481492944` on commit `f3fae3424404cf52d924594970b7af39b4fcaef1`: editable fill transparency and all painter call sites passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46473572543` on commit `fbc1fa46557d98cf285a00befb6f2bea3ed74430`: single-card selectable DPI PNG export type fix passed all three jobs, including Windows analyzer, release build and portable ZIP packaging.
 - Run `46470902411` on commit `b8394ab098cfd48cd951d9a887d74465747f7b0f`: editable layer names and multi-select layer ordering passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46469511759` on commit `72ef38a77aef2150f8b6394111003d2c1866aa2a`: radial-gradient live painter wiring passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
