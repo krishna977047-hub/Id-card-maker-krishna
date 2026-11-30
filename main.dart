@@ -414,7 +414,6 @@ img_lib.Image _smartStudioBackgroundRemove(
   final int bgR = (targetBgHex >> 16) & 0xFF;
   final int bgG = (targetBgHex >> 8) & 0xFF;
   final int bgB = targetBgHex & 0xFF;
-  final bool isNearWhite = bgR > 240 && bgG > 240 && bgB > 240;
 
   // Pure uniform solid background color (zero mixed shades / gradient patches)
   for (int y = 0; y < h; y++) {
@@ -2549,7 +2548,6 @@ void _paintPdfRichArt(
   final PdfColor bgTint = PdfColor.fromInt(bgTintHex);
   final PdfColor softP = _pdfBlend(0xFFFFFFFF, secondaryHex, 0.16);
   final PdfColor softA = _pdfBlend(0xFFFFFFFF, accentHex, 0.18);
-  final PdfColor wmLine = _pdfBlend(bgTintHex, primaryHex, 0.08);
 
   canvas.setFillColor(bgTint);
   canvas.drawRect(0, 0, w, h);
@@ -5609,7 +5607,6 @@ class _MainShellState extends State<MainShell> {
   String _enteredPin = '';
   String _pinError = '';
   String _deviceId = '';
-  String _licenseKey = '';
   DateTime? _licenseExpiry;
   bool _licenseChecked = false;
   bool _isLicensed = false;
@@ -5896,7 +5893,6 @@ class _MainShellState extends State<MainShell> {
     }
     setState(() {
       _deviceId = devId;
-      _licenseKey = savedKey;
       _isClockTampered = clockTampered;
       _isLicensed = !clockTampered && (licRes?.valid ?? false);
       _licenseExpiry = licRes?.expiryDate;
@@ -6542,24 +6538,6 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  Future<void> _saveA4PdfToFolder(
-      {int perPage = 10, bool includeBack = false}) async {
-    setState(() {
-      _busy = true;
-      _busyText = 'Creating High-DPI A4 PDF...';
-    });
-    try {
-      final pdfBytes = await PdfEngine.generateA4ProofPdf(_students, _design,
-          perPage: perPage, includeBack: includeBack);
-      setState(() => _busy = false);
-      await _saveBytesWithFolderPopup(
-          pdfBytes, 'Krishna_A4_Proof_${perPage}Up.pdf', 'Save A4 Proof PDF');
-    } catch (e) {
-      setState(() => _busy = false);
-      _toast('Error: $e');
-    }
-  }
-
   Future<void> _exportBulkHdZip() async {
     setState(() {
       _busy = true;
@@ -6947,7 +6925,6 @@ class _MainShellState extends State<MainShell> {
       await prefs.setString('krishna_license_key_v1', clean);
       await prefs.setInt('krishna_last_seen_ms_v1', DateTime.now().millisecondsSinceEpoch);
       setState(() {
-        _licenseKey = clean;
         _licenseExpiry = res.expiryDate;
         _isLicensed = true;
         _isClockTampered = false;
