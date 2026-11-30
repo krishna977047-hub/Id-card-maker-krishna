@@ -5175,6 +5175,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   late CardDesign design;
   String? selectedId;
   bool showBack = false;
+  bool showGrid = true;
+  bool snapToGrid = false;
   final List<Map<String, dynamic>> undoStack = [];
   final List<Map<String, dynamic>> redoStack = [];
 
@@ -5254,6 +5256,48 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     Navigator.pop(context, {'name': name.trim(), 'design': design.toJson()});
   }
 
+  Future<void> pickCustomColor(String label, int current, ValueChanged<int> onPick) async {
+    final ctrl = TextEditingController(text: '#' + current.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase());
+    final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(label),
+      content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'HEX color', hintText: '#RRGGBB')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Apply'))],
+    ));
+    if (value == null) return;
+    var hex = value.trim().replaceAll('#', '').replaceAll('0x', '');
+    if (hex.length == 6) hex = 'FF' + hex;
+    final parsed = int.tryParse(hex, radix: 16);
+    if (parsed == null || hex.length != 8) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid color. Use #RRGGBB.')));
+      return;
+    }
+    recordUndo();
+    setState(() => onPick(parsed));
+  }
+
+  Widget numberField(String label, double value, ValueChanged<double> changed) {
+    final ctrl = TextEditingController(text: value.toStringAsFixed(1));
+    return SizedBox(width: 128, child: TextField(
+      controller: ctrl, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()),
+      onSubmitted: (v) { final n = double.tryParse(v); if (n != null) { recordUndo(); setState(() => changed(n)); } },
+    ));
+  }
+
+  void alignLayer(String mode) {
+    final l = selectedLayer;
+    if (l == null) return;
+    recordUndo();
+    setState(() {
+      if (mode == 'left') l.x = 0;
+      if (mode == 'center') l.x = ((design.isHorizontal ? 344.0 : 216.0) - l.width) / 2;
+      if (mode == 'right') l.x = (design.isHorizontal ? 344.0 : 216.0) - l.width;
+      if (mode == 'top') l.y = 0;
+      if (mode == 'middle') l.y = ((design.isHorizontal ? 216.0 : 344.0) - l.height) / 2;
+      if (mode == 'bottom') l.y = (design.isHorizontal ? 216.0 : 344.0) - l.height;
+    });
+  }
+
   void changeLayer(void Function(CardLayer) action) {
     final l = selectedLayer;
     if (l == null) return;
@@ -5315,10 +5359,13 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(fontSize: 11, color: Colors.white70)),
       const SizedBox(height: 6),
-      Wrap(spacing: 7, runSpacing: 7, children: palette.map((c) => InkWell(
-        onTap: () { recordUndo(); setState(() => onPick(c)); },
-        child: Container(width: 23, height: 23, decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle, border: Border.all(color: current == c ? Colors.amber : Colors.white38, width: current == c ? 2.5 : 1)),)
-      )).toList()),
+      Wrap(spacing: 7, runSpacing: 7, children: [
+        ...palette.map((c) => InkWell(
+          onTap: () { recordUndo(); setState(() => onPick(c)); },
+          child: Container(width: 23, height: 23, decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle, border: Border.all(color: current == c ? Colors.amber : Colors.white38, width: current == c ? 2.5 : 1)),)
+        )),
+        OutlinedButton.icon(onPressed: () => pickCustomColor(label, current, onPick), icon: const Icon(Icons.colorize, size: 14), label: const Text('HEX / RGB')),
+      ]),
     ]);
   }
 
@@ -5348,10 +5395,21 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             items: const [DropdownMenuItem(value: 'left', child: Text('Left')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'right', child: Text('Right'))],
             onChanged: (v) { if (v != null) changeLayer((x) => x.textAlign = v); }),
         ],
-        slider('X position', l.x, 0, 330, (v) => setState(() => l.x = v)),
-        slider('Y position', l.y, 0, 330, (v) => setState(() => l.y = v)),
-        slider('Width', l.width, 8, 340, (v) => setState(() => l.width = v)),
-        slider('Height', l.height, 2, 230, (v) => setState(() => l.height = v)),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          numberField('X position', l.x, (v) => l.x = v.clamp(0, baseW)),
+          numberField('Y position', l.y, (v) => l.y = v.clamp(0, baseH)),
+          numberField('Width', l.width, (v) => l.width = v.clamp(8, baseW)),
+          numberField('Height', l.height, (v) => l.height = v.clamp(2, baseH)),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 4, children: [
+          IconButton(tooltip: 'Align left', onPressed: () => alignLayer('left'), icon: const Icon(Icons.align_horizontal_left)),
+          IconButton(tooltip: 'Center horizontally', onPressed: () => alignLayer('center'), icon: const Icon(Icons.align_horizontal_center)),
+          IconButton(tooltip: 'Align right', onPressed: () => alignLayer('right'), icon: const Icon(Icons.align_horizontal_right)),
+          IconButton(tooltip: 'Align top', onPressed: () => alignLayer('top'), icon: const Icon(Icons.vertical_align_top)),
+          IconButton(tooltip: 'Center vertically', onPressed: () => alignLayer('middle'), icon: const Icon(Icons.vertical_align_center)),
+          IconButton(tooltip: 'Align bottom', onPressed: () => alignLayer('bottom'), icon: const Icon(Icons.vertical_align_bottom)),
+        ]),
         slider('Rotation', l.rotation, -180, 180, (v) => setState(() => l.rotation = v)),
         slider('Opacity', l.opacity, 0.05, 1, (v) => setState(() => l.opacity = v)),
         const Divider(color: Colors.white12),
@@ -5411,6 +5469,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             const SizedBox(width: 8),
             Text(horizontal ? 'HORIZONTAL ID CARD' : 'VERTICAL ID CARD', style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.bold)),
             const Spacer(),
+            IconButton(tooltip: 'Toggle grid', onPressed: () => setState(() => showGrid = !showGrid), icon: Icon(Icons.grid_on, color: showGrid ? Colors.amber : Colors.white54)),
+            IconButton(tooltip: 'Snap to grid', onPressed: () => setState(() => snapToGrid = !snapToGrid), icon: Icon(Icons.grid_4x4, color: snapToGrid ? Colors.amber : Colors.white54)),
             SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('Front')), ButtonSegment(value: true, label: Text('Back'))], selected: {showBack}, onSelectionChanged: (v) => setState(() => showBack = v.first), showSelectedIcon: false),
             const SizedBox(width: 12),
             Text(design.layers.length.toString() + ' objects', style: const TextStyle(fontSize: 11, color: Colors.white60)),
@@ -5420,7 +5480,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             final scale = displayH / baseH;
             return Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(width: baseW * scale, height: displayH, child: LiveIdCardView(
+                SizedBox(width: baseW * scale, height: displayH, child: Stack(children: [
+                  LiveIdCardView(
                   student: widget.sampleStudent, design: design, showBack: showBack, selectedLayerId: selectedId,
                   onSelectLayer: (id) => setState(() => selectedId = id),
                   onDragLayer: (id, dx, dy) {
@@ -5428,8 +5489,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                     if (i < 0) return;
                     setState(() {
                       selectedId = id;
-                      design.layers[i].x = (design.layers[i].x + dx / scale).clamp(0.0, baseW).toDouble();
-                      design.layers[i].y = (design.layers[i].y + dy / scale).clamp(0.0, baseH).toDouble();
+                      var nx = design.layers[i].x + dx / scale;
+                      var ny = design.layers[i].y + dy / scale;
+                      if (snapToGrid) { nx = (nx / 5).round() * 5.0; ny = (ny / 5).round() * 5.0; }
+                      design.layers[i].x = nx.clamp(0.0, baseW).toDouble();
+                      design.layers[i].y = ny.clamp(0.0, baseH).toDouble();
                     });
                   },
                   onResizeLayer: (id, dx, dy) {
@@ -5441,7 +5505,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                       design.layers[i].height = (design.layers[i].height + dy / scale).clamp(2.0, baseH).toDouble();
                     });
                   },
-                )),
+                ),
+                  if (showGrid)
+                    IgnorePointer(child: CustomPaint(size: Size(baseW * scale, displayH), painter: _EditorGridPainter(baseW, baseH))),
+                ])),
                 const SizedBox(height: 8),
                 const Text('Drag objects to move • Select an object to edit properties', style: TextStyle(fontSize: 10, color: Colors.white54)),
               ]),
@@ -5452,6 +5519,22 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       ]),
     );
   }
+}
+
+class _EditorGridPainter extends CustomPainter {
+  final double cardWidth;
+  final double cardHeight;
+  _EditorGridPainter(this.cardWidth, this.cardHeight);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = const Color(0x337B8798)..strokeWidth = 0.5;
+    final sx = size.width / cardWidth;
+    final sy = size.height / cardHeight;
+    for (double x = 0; x <= cardWidth; x += 10) canvas.drawLine(Offset(x * sx, 0), Offset(x * sx, size.height), p);
+    for (double y = 0; y <= cardHeight; y += 10) canvas.drawLine(Offset(0, y * sy), Offset(size.width, y * sy), p);
+  }
+  @override
+  bool shouldRepaint(covariant _EditorGridPainter old) => old.cardWidth != cardWidth || old.cardHeight != cardHeight;
 }
 
 // ======================= BULK PHOTO CANDIDATE HELPER =======================
