@@ -5299,7 +5299,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
       return;
     }
     recordUndo();
-    setState(() => onPick(parsed));
+    setState(() => onPick(parsed!));
   }
 
   Widget numberField(String label, double value, ValueChanged<double> changed) {
@@ -5470,7 +5470,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             IconButton(tooltip: x.visible ? 'Hide layer' : 'Show layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.visible = !x.visible); }, icon: Icon(x.visible ? Icons.visibility : Icons.visibility_off, size: 16)),
             IconButton(tooltip: x.locked ? 'Unlock layer' : 'Lock layer', visualDensity: VisualDensity.compact, onPressed: () { recordUndo(); setState(() => x.locked = !x.locked); }, icon: Icon(x.locked ? Icons.lock : Icons.lock_open, size: 16)),
           ])),
-      )),
+      ))),
     ]));
   }
 
