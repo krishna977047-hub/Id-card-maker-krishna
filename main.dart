@@ -1207,6 +1207,11 @@ Path _editorRegularShapePath(Size size, {required bool star, int points = 5, Lis
 }
 
 String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [List<Offset>? nodes]) {
+  if (type == 'freehand') {
+    final points = (nodes ?? const <Offset>[]).map((p) => '${(p.dx * 100).toStringAsFixed(2)},${(p.dy * 100).toStringAsFixed(2)}').join(' ');
+    final strokeHex = '#${(fill & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polyline points="$points" fill="none" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0.5, 20)}" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
   final bool star = type == 'star';
   final int count = star ? 10 : 6;
   const double outer = 48;
@@ -1235,6 +1240,13 @@ class _EditorShapePainter extends CustomPainter {
   const _EditorShapePainter(this.type, this.fillColor, this.strokeColor, this.strokeWidth, [this.nodes = const <Offset>[]]);
   @override
   void paint(Canvas canvas, Size size) {
+    if (type == 'freehand') {
+      if (nodes.isEmpty) return;
+      final path = Path()..moveTo(nodes.first.dx * size.width, nodes.first.dy * size.height);
+      for (final node in nodes.skip(1)) { path.lineTo(node.dx * size.width, node.dy * size.height); }
+      canvas.drawPath(path, Paint()..color = Color(fillColor)..style = PaintingStyle.stroke..strokeWidth = strokeWidth.clamp(0.5, 20)..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+      return;
+    }
     final path = _editorRegularShapePath(size, star: type == 'star', nodes: nodes);
     canvas.drawPath(path, Paint()..color = Color(fillColor));
     if (strokeWidth > 0) {
@@ -3206,6 +3218,8 @@ class PdfEngine {
           height: math.max(1.0, l.height * sy),
           color: PdfColor.fromInt(l.color),
         );
+      } else if (l.type == 'freehand') {
+        child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg('freehand', l.color, l.color, l.borderWidth * sx, l.customNodes)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx, l.customNodes)));
       } else if (l.type == 'image') {
@@ -4353,6 +4367,8 @@ class LiveIdCardView extends StatelessWidget {
           height: math.max(1.5, l.height),
           color: Color(l.color),
         );
+      } else if (l.type == 'freehand') {
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter('freehand', l.color, l.color, l.borderWidth, l.customNodes)));
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = SizedBox(
           width: l.width,
@@ -5393,6 +5409,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   bool snapToGrid = false;
   bool showRulers = true;
   bool smartGuides = true;
+  bool freehandMode = false;
+  final List<Offset> freehandDraft = <Offset>[];
   List<double> smartVerticalGuides = <double>[];
   List<double> smartHorizontalGuides = <double>[];
   double canvasZoom = 1.0;
@@ -5468,6 +5486,32 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   CardLayer? get selectedLayer {
     final i = design.layers.indexWhere((e) => e.id == selectedId);
     return i < 0 ? null : design.layers[i];
+  }
+
+  void beginFreehand(Offset screenPosition, double scale) {
+    recordUndo();
+    setState(() { freehandMode = true; freehandDraft..clear()..add(Offset(screenPosition.dx / scale, screenPosition.dy / scale)); });
+  }
+  void updateFreehand(Offset screenPosition, double scale) {
+    if (!freehandMode) return;
+    final point = Offset(screenPosition.dx / scale, screenPosition.dy / scale);
+    if (freehandDraft.isNotEmpty && (point - freehandDraft.last).distance < 0.7) return;
+    setState(() => freehandDraft.add(point));
+  }
+  void finishFreehand(double baseW, double baseH) {
+    if (!freehandMode) return;
+    final points = List<Offset>.from(freehandDraft);
+    setState(() { freehandMode = false; freehandDraft.clear(); });
+    if (points.length < 2) return;
+    final minX = points.map((p) => p.dx).reduce(math.min).clamp(0.0, baseW).toDouble();
+    final minY = points.map((p) => p.dy).reduce(math.min).clamp(0.0, baseH).toDouble();
+    final maxX = points.map((p) => p.dx).reduce(math.max).clamp(0.0, baseW).toDouble();
+    final maxY = points.map((p) => p.dy).reduce(math.max).clamp(0.0, baseH).toDouble();
+    final width = math.max(1.0, maxX - minX), height = math.max(1.0, maxY - minY);
+    final normalized = points.map((p) => Offset(((p.dx - minX) / width).clamp(0.0, 1.0), ((p.dy - minY) / height).clamp(0.0, 1.0))).toList();
+    final id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final layer = CardLayer(id: id, type: 'freehand', isBack: showBack, x: minX, y: minY, width: width, height: height, color: design.accentColor, borderWidth: 2.0, customNodes: normalized);
+    setState(() { design.layers.add(layer); selectedId = id; selectedIds..clear()..add(id); });
   }
 
   void addLayer(String type, {String? imagePath}) {
@@ -5776,6 +5820,11 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           ] else
             const Text('Enable node editing to expose individual vertex controls. Existing polygon and star designs keep their original appearance until enabled.', style: TextStyle(fontSize: 10, color: Colors.white54)),
         ],
+        if (l.type == 'freehand') ...[
+          const SizedBox(height: 8),
+          slider('Brush width', l.borderWidth, 0.5, 12, (v) => setState(() => l.borderWidth = v)),
+          const Text('Freehand vector stroke • rounded joins and caps', style: TextStyle(fontSize: 10, color: Colors.white54)),
+        ],
         if (l.type == 'image') ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
@@ -5961,6 +6010,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
           tool(Icons.circle_outlined, 'Circle', () => addLayer('circle')),
           tool(Icons.hexagon_outlined, 'Polygon', () => addLayer('polygon')),
           tool(Icons.star_outline, 'Star', () => addLayer('star')),
+          tool(Icons.edit, 'Pencil', () => setState(() { freehandMode = !freehandMode; freehandDraft.clear(); selectedId = null; selectedIds.clear(); })),
           tool(Icons.horizontal_rule, 'Line', () => addLayer('line')),
           tool(Icons.image_outlined, 'Image', addImage),
           tool(Icons.group_work, 'Group', groupSelection),
@@ -6088,6 +6138,12 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                     });
                   },
                 ),
+                  if (freehandMode)
+                    Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
+                      onPanStart: (d) => beginFreehand(d.localPosition, scale),
+                      onPanUpdate: (d) => updateFreehand(d.localPosition, scale),
+                      onPanEnd: (_) => finishFreehand(baseW, baseH),
+                      child: CustomPaint(painter: _FreehandPreviewPainter(freehandDraft, scale)))),
                   if (showGrid)
                     IgnorePointer(child: CustomPaint(size: Size(baseW * scale, displayH), painter: _EditorGridPainter(baseW, baseH))),
                   if (smartGuides && (smartVerticalGuides.isNotEmpty || smartHorizontalGuides.isNotEmpty))
@@ -6111,6 +6167,21 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   }
 }
 
+
+class _FreehandPreviewPainter extends CustomPainter {
+  final List<Offset> points;
+  final double scale;
+  const _FreehandPreviewPainter(this.points, this.scale);
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty) return;
+    final path = Path()..moveTo(points.first.dx * scale, points.first.dy * scale);
+    for (final point in points.skip(1)) { path.lineTo(point.dx * scale, point.dy * scale); }
+    canvas.drawPath(path, Paint()..color = const Color(0xFFFFC107)..style = PaintingStyle.stroke..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+  }
+  @override
+  bool shouldRepaint(covariant _FreehandPreviewPainter old) => points.length != old.points.length || points.toString() != old.points.toString() || scale != old.scale;
+}
 
 class _EditorRulerPainter extends CustomPainter {
   final double logicalLength;
