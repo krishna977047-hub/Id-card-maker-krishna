@@ -1857,6 +1857,7 @@ class CardDesign {
   String? logoPath;
   String? backLogoPath;
   bool showBackLogo;
+  bool centerLogoUnderName;
   String? signPath;
   String? corelDrawOverlayPath;
   double customHeaderHeight;
@@ -1950,6 +1951,7 @@ class CardDesign {
     this.logoPath,
     this.backLogoPath,
     this.showBackLogo = true,
+    this.centerLogoUnderName = false,
     this.signPath,
     this.corelDrawOverlayPath,
     this.customHeaderHeight = 1.0,
@@ -2043,6 +2045,7 @@ class CardDesign {
         logoPath: logoPath,
         backLogoPath: backLogoPath,
         showBackLogo: showBackLogo,
+        centerLogoUnderName: centerLogoUnderName,
         signPath: signPath,
         corelDrawOverlayPath: corelDrawOverlayPath,
         customHeaderHeight: customHeaderHeight,
@@ -2136,6 +2139,7 @@ class CardDesign {
         'logoPath': logoPath,
         'backLogoPath': backLogoPath,
         'showBackLogo': showBackLogo,
+        'centerLogoUnderName': centerLogoUnderName,
         'signPath': signPath,
         'corelDrawOverlayPath': corelDrawOverlayPath,
         'customHeaderHeight': customHeaderHeight,
@@ -2232,6 +2236,7 @@ class CardDesign {
         logoPath: m['logoPath']?.toString(),
         backLogoPath: m['backLogoPath']?.toString(),
         showBackLogo: (m['showBackLogo'] ?? true) == true,
+        centerLogoUnderName: (m['centerLogoUnderName'] ?? false) == true,
         signPath: m['signPath']?.toString(),
         corelDrawOverlayPath: m['corelDrawOverlayPath']?.toString(),
         customHeaderHeight:
@@ -5042,7 +5047,7 @@ class LiveIdCardView extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (logoFile != null)
+          if (logoFile != null && !design.centerLogoUnderName)
             Container(
               width: design.isHorizontal ? 38 : 36,
               height: design.isHorizontal ? 38 : 36,
@@ -5093,6 +5098,15 @@ class LiveIdCardView extends StatelessWidget {
                             : design.customFontPath),
                   ),
                 ),
+                if (logoFile != null && design.centerLogoUnderName)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, bottom: 1),
+                    child: SizedBox(
+                      width: design.isHorizontal ? 28 : 25,
+                      height: design.isHorizontal ? 28 : 25,
+                      child: Image.file(logoFile, fit: BoxFit.contain),
+                    ),
+                  ),
                 if (design.tagline.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 1.5),
