@@ -1578,7 +1578,7 @@ class KrutiDev010 {
     final letters = RegExp(r'[A-Za-z]').allMatches(value).length;
     if (letters < 2) return false;
     final compact = value.replaceAll(RegExp(r'\s+'), '');
-    const signatures = ['vk','dq','Jh','iz','fo','xk','Hkk','lq'];
+    const signatures = ['vk','dq','Jh','iz','fo','xk','Hkk','lq','pk','uhr','jkt','lan','xq','vHk','lej','iqj','eaxy','ekul','g"k','lR'];
     final hasLegacyPattern = signatures.any(compact.contains) ||
         RegExp(r'f[bcdfghjklmnpqrstvwxyz]').hasMatch(compact) ||
         RegExp(r'[a-z][A-Z]').hasMatch(compact);
