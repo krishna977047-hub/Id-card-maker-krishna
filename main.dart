@@ -5200,6 +5200,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   bool showBack = false;
   bool showGrid = true;
   bool snapToGrid = false;
+  double canvasZoom = 1.0;
   final List<Map<String, dynamic>> undoStack = [];
   final List<Map<String, dynamic>> redoStack = [];
 
@@ -5549,14 +5550,28 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             const Spacer(),
             IconButton(tooltip: 'Toggle grid', onPressed: () => setState(() => showGrid = !showGrid), icon: Icon(Icons.grid_on, color: showGrid ? Colors.amber : Colors.white54)),
             IconButton(tooltip: 'Snap to grid', onPressed: () => setState(() => snapToGrid = !snapToGrid), icon: Icon(Icons.grid_4x4, color: snapToGrid ? Colors.amber : Colors.white54)),
+            IconButton(tooltip: 'Zoom out', onPressed: () => setState(() => canvasZoom = (canvasZoom - 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_out, size: 18)),
+            Text('${(canvasZoom * 100).round()}%', style: const TextStyle(fontSize: 10, color: Colors.white70)),
+            IconButton(tooltip: 'Zoom in', onPressed: () => setState(() => canvasZoom = (canvasZoom + 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_in, size: 18)),
+            IconButton(tooltip: 'Reset zoom', onPressed: () => setState(() => canvasZoom = 1.0), icon: const Icon(Icons.fit_screen, size: 17)),
             SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('Front')), ButtonSegment(value: true, label: Text('Back'))], selected: {showBack}, onSelectionChanged: (v) => setState(() => showBack = v.first), showSelectedIcon: false),
             const SizedBox(width: 12),
             Text(design.layers.length.toString() + ' objects • ' + selectedIds.length.toString() + ' selected', style: const TextStyle(fontSize: 11, color: Colors.white60)),
           ])),
           Expanded(child: LayoutBuilder(builder: (context, c) {
-            final displayH = math.min(math.max(180.0, c.maxHeight - 36), 610.0).toDouble();
+            final fitHeight = math.min(math.max(180.0, c.maxHeight - 36), 610.0).toDouble();
+            final displayH = fitHeight * canvasZoom;
             final scale = displayH / baseH;
-            return Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+            final canvasWidth = baseW * scale;
+            final viewportWidth = math.max(c.maxWidth, canvasWidth + 56).toDouble();
+            final viewportHeight = math.max(c.maxHeight, displayH + 72).toDouble();
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(width: viewportWidth, height: viewportHeight,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  child: SizedBox(width: viewportWidth, height: viewportHeight,
+                    child: Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox(width: baseW * scale, height: displayH, child: Stack(children: [
                   LiveIdCardView(
@@ -5596,7 +5611,10 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                 const SizedBox(height: 8),
                 const Text('Drag objects to move • Select an object to edit properties', style: TextStyle(fontSize: 10, color: Colors.white54)),
               ]),
-            ));
+            ))),
+                  ),
+                ),
+              );
           })),
         ])),
         inspector(),
