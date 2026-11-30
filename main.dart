@@ -4408,7 +4408,7 @@ class LiveIdCardView extends StatelessWidget {
         );
       } else if (l.type == 'freehand' || l.type == 'bezier') {
         child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing)));
-      } else if (l.type == 'polygon' || l.type == 'star') {
+      } else if (l.type == 'polygon' || l.type == 'star' || l.type == 'bezier') {
         child = SizedBox(
           width: l.width,
           height: l.height,
