@@ -5615,6 +5615,33 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     });
   }
 
+  void reflectSelection({required bool horizontal}) {
+    final items = design.layers
+        .where((x) => selectedIds.contains(x.id) && x.isBack == showBack && !x.locked)
+        .toList();
+    if (items.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reflect layout ke liye kam se kam 2 unlocked objects select karein.')),
+      );
+      return;
+    }
+    final minEdge = items.map((x) => horizontal ? x.x : x.y).reduce((a, b) => a < b ? a : b);
+    final maxEdge = items.map((x) => horizontal ? x.x + x.width : x.y + x.height).reduce((a, b) => a > b ? a : b);
+    final axisCenter = (minEdge + maxEdge) / 2;
+    recordUndo();
+    setState(() {
+      for (final item in items) {
+        if (horizontal) {
+          item.x = (2 * axisCenter - item.x - item.width).clamp(0.0, (design.isHorizontal ? 344.0 : 216.0) - item.width).toDouble();
+          item.rotation = -item.rotation;
+        } else {
+          item.y = (2 * axisCenter - item.y - item.height).clamp(0.0, (design.isHorizontal ? 216.0 : 344.0) - item.height).toDouble();
+          item.rotation = -item.rotation;
+        }
+      }
+    });
+  }
+
   void reorderLayer(int direction) {
     final i = design.layers.indexWhere((e) => e.id == selectedId);
     if (i < 0) return;
@@ -5761,6 +5788,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         const SizedBox(height: 10),
         Wrap(spacing: 5, runSpacing: 5, children: [
           OutlinedButton.icon(onPressed: duplicateLayer, icon: const Icon(Icons.copy, size: 14), label: const Text('Duplicate')),
+          OutlinedButton.icon(onPressed: () => reflectSelection(horizontal: true), icon: const Icon(Icons.flip, size: 14), label: const Text('Reflect H')),
+          OutlinedButton.icon(onPressed: () => reflectSelection(horizontal: false), icon: const Icon(Icons.flip, size: 14), label: const Text('Reflect V')),
           OutlinedButton.icon(onPressed: () => reorderLayer(1), icon: const Icon(Icons.flip_to_front, size: 14), label: const Text('Forward')),
           OutlinedButton.icon(onPressed: () => reorderLayer(-1), icon: const Icon(Icons.flip_to_back, size: 14), label: const Text('Backward')),
           OutlinedButton.icon(onPressed: () => changeLayer((x) => x.isBack = !x.isBack), icon: const Icon(Icons.swap_horiz, size: 14), label: const Text('Move side')),
