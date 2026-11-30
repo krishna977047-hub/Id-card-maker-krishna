@@ -18,10 +18,10 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 
 ## 2. Advanced vector/design tools
 - [x] Freehand Pencil/Brush: draw directly on the card; editable normalized vector points persist with brush color, width and optional smoothing controls. Undo, live canvas and PDF SVG rendering use the same smoothing setting; pressure sensitivity remains pending.
-- [ ] Pen tool with Bezier curves, node selection and handle editing.
+- [~] Pen tool: tap to place anchor points, finish to create an editable smooth quadratic-curve path; anchor nodes can be dragged, stroke width/color/smoothing persist, and live canvas/PDF use the same vector path. Manual independent Bezier tangent handles, click-drag handle creation and closed-path drawing remain pending.
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
-- [ ] Custom path/node editing (per-node bezier/path authoring and handle editing remain pending).\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
+- [~] Custom path/node editing: Pen-created anchor nodes are editable on-canvas; independent incoming/outgoing Bezier handles and full arbitrary path commands remain pending.\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
 - [ ] Fill modes: solid, linear/radial gradient and transparency.
 - [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
