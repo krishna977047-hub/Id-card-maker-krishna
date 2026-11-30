@@ -9857,7 +9857,7 @@ class _MainShellState extends State<MainShell> {
           target, _design,
           isBack: _showBack);
       Uint8List? pngBytes;
-      await for (final page in Printing.raster(pdfBytes, dpi: dpi)) {
+      await for (final page in Printing.raster(pdfBytes, dpi: dpi.toDouble())) {
         pngBytes = await page.toPng();
         break;
       }
