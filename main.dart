@@ -1265,7 +1265,7 @@ String _editorShapeSvg(String type, int fill, int stroke, double strokeWidth, [L
   final String opacity = fillOpacity.clamp(0.0, 1.0).toStringAsFixed(3);
   final String defs = gradientEnabled ? (gradientRadial ? '<defs><radialGradient id="layerGradient"><stop offset="0%" stop-color="$fillHex" stop-opacity="$opacity"/><stop offset="100%" stop-color="$gradientHex" stop-opacity="$opacity"/></radialGradient></defs>' : '<defs><linearGradient id="layerGradient" x1="0%" y1="0%" x2="${gradientVertical ? '0%' : '100%'}" y2="${gradientVertical ? '100%' : '0%'}"><stop offset="0%" stop-color="$fillHex" stop-opacity="$opacity"/><stop offset="100%" stop-color="$gradientHex" stop-opacity="$opacity"/></linearGradient></defs>') : '';
   final String clipShape = '<polygon points="${points.join(' ')}"/>';
-  final String clipRegion = strokeAlignment == 'inside' ? clipShape : '<path d="M0 0H100V100H0Z ${points.join(' ')}" fill-rule="evenodd"/>';
+  final String clipRegion = strokeAlignment == 'inside' ? clipShape : '<path d="M0 0H100V100H0Z M ${points.join(' L ')} Z" fill-rule="evenodd"/>';
   final String clipDef = strokeAlignment == 'center' ? '' : '<defs><clipPath id="strokeClip">$clipRegion</clipPath></defs>';
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">$defs$clipDef<polygon points="${points.join(' ')}" fill="$fillValue" fill-opacity="$opacity" stroke="$strokeHex" stroke-width="${strokeWidth.clamp(0, 10)}" ${strokeAlignment == 'center' ? '' : 'clip-path="url(#strokeClip)"'}/></svg>';
 }
@@ -1346,6 +1346,7 @@ class _EditorShapePainter extends CustomPainter {
       return;
     }
     final path = _editorRegularShapePath(size, star: type == 'star', nodes: nodes);
+    final bool alignClosed = type == 'polygon' || type == 'star' || closed;
     final fillPaint = Paint()..style = PaintingStyle.fill;
     if (gradientEnabled) {
       fillPaint.shader = (gradientRadial ? RadialGradient(colors: [Color(fillColor).withOpacity(fillOpacity), Color(gradientColor).withOpacity(fillOpacity)]) : LinearGradient(colors: [Color(fillColor).withOpacity(fillOpacity), Color(gradientColor).withOpacity(fillOpacity)], begin: gradientVertical ? Alignment.topCenter : Alignment.centerLeft, end: gradientVertical ? Alignment.bottomCenter : Alignment.centerRight)).createShader(Offset.zero & size);
@@ -1356,7 +1357,7 @@ class _EditorShapePainter extends CustomPainter {
       final paint = Paint()..style = PaintingStyle.stroke..strokeWidth = width..color = Color(strokeColor)
         ..strokeCap = cap == 'butt' ? StrokeCap.butt : (cap == 'square' ? StrokeCap.square : StrokeCap.round)
         ..strokeJoin = join == 'miter' ? StrokeJoin.miter : (join == 'bevel' ? StrokeJoin.bevel : StrokeJoin.round);
-      if (closed && strokeAlignment != 'center') {
+      if (alignClosed && strokeAlignment != 'center') {
         canvas.save();
         canvas.clipPath(path, clipOp: strokeAlignment == 'inside' ? ClipOp.intersect : ClipOp.difference);
       }
@@ -4627,13 +4628,13 @@ class LiveIdCardView extends StatelessWidget {
           color: Color(l.color),
         );
       } else if (l.type == 'freehand') {
-        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing, const <Offset>[], const <Offset>[], false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity)));
+        child = SizedBox(width: l.width, height: l.height, child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.color, l.borderWidth, l.customNodes, l.strokeSmoothing, const <Offset>[], const <Offset>[], false, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment)));
       } else if (l.type == 'polygon' || l.type == 'star' || l.type == 'bezier') {
         child = SizedBox(
           width: l.width,
           height: l.height,
           child: Stack(clipBehavior: Clip.none, children: [
-            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity))),
+            Positioned.fill(child: CustomPaint(painter: _EditorShapePainter(l.type, l.color, l.type == 'bezier' ? l.color : l.borderColor, l.borderWidth, l.customNodes, l.strokeSmoothing, l.customInHandles, l.customOutHandles, l.closedPath, l.strokeDash, l.strokeCap, l.strokeJoin, l.gradientColor, l.gradientEnabled, l.gradientVertical, l.gradientRadial, l.fillOpacity, l.strokeAlignment))),
             if (isSel && onNodeDrag != null && (l.type == 'bezier' ? l.customNodes.length >= 2 : l.customNodes.length >= 3))
               for (int nodeIndex = 0; nodeIndex < l.customNodes.length; nodeIndex++)
                 Positioned(
@@ -6399,7 +6400,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             DropdownButtonFormField<String>(value: l.gradientRadial ? 'radial' : (l.gradientVertical ? 'vertical' : 'horizontal'), decoration: const InputDecoration(labelText: 'Gradient type', isDense: true), items: const [DropdownMenuItem(value: 'horizontal', child: Text('Linear — horizontal')), DropdownMenuItem(value: 'vertical', child: Text('Linear — vertical')), DropdownMenuItem(value: 'radial', child: Text('Radial'))], onChanged: (v) { if (v != null) changeLayer((x) { x.gradientRadial = v == 'radial'; if (v == 'vertical') x.gradientVertical = true; if (v == 'horizontal') x.gradientVertical = false; }); }),
           ],
         ],
-        if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star') ...[
+        if (l.type == 'rect' || l.type == 'circle' || l.type == 'polygon' || l.type == 'star' || (l.type == 'bezier' && l.closedPath)) ...[
           slider('Border thickness', l.borderWidth, 0, 10, (v) => setState(() => l.borderWidth = v)),
           colors('Border color', l.borderColor, (c) => l.borderColor = c),
           DropdownButtonFormField<String>(value: l.strokeDash, decoration: const InputDecoration(labelText: 'Stroke pattern', isDense: true), items: const [DropdownMenuItem(value: 'solid', child: Text('Solid')), DropdownMenuItem(value: 'dashed', child: Text('Dashed')), DropdownMenuItem(value: 'dotted', child: Text('Dotted'))], onChanged: (v) { if (v != null) changeLayer((x) => x.strokeDash = v); }),
