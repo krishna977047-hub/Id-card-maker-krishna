@@ -22,7 +22,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
 - [~] Custom path/node editing: Pen-created anchors and independent incoming/outgoing cubic Bezier handles are draggable on-canvas; handle coordinates are adjustable per-node in the inspector, and paths can be closed. Click-drag tangent creation during initial drawing and arbitrary path commands remain pending.\n- [x] Multi-object duplicate and horizontal/vertical reflect-layout controls; reflect mirrors selected object placement around the selection bounds and preserves undo/redo.
-- [~] Fill modes: solid fill and editable linear gradients (horizontal/vertical) render in live canvas and PDF; radial gradients and independent fill transparency remain pending.
+- [~] Fill modes: solid fill and editable linear gradients (horizontal/vertical) plus radial gradients are implemented in live canvas and PDF/SVG export; independent fill transparency remains pending.
 - [~] Stroke controls: width, dash pattern, cap and join are editable and render in live canvas/PDF; inside/center/outside stroke alignment remains pending.
 - [~] Object effects: editable shadow blur/offset/color and outline/border render for supported rectangle/circle shapes in live canvas/PDF; broader shape shadow parity and controlled blur remain pending.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
@@ -32,7 +32,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [~] Advanced typography: line spacing, letter spacing and scale-down auto-fit are persisted and applied in live editor and PDF export; PDF auto-fit uses a conservative text-size estimate. Exact font-metric parity and Windows GUI validation remain pending.
 - [~] Exact geometry inspector: X/Y/W/H and rotation controls already exist; aspect-ratio lock is persisted and enforced during on-canvas resize. Unit selection and numeric-field aspect-lock behavior remain pending.
 - [x] Canvas pan/hand tool, viewport-relative fit-to-page and zoom-to-selection with centering; Windows CI passes, interactive GUI validation remains.
-- [ ] Clipboard copy/paste and duplicate with predictable offsets.
+- [x] Multi-object clipboard copy/paste via Ctrl+C/Ctrl+V and toolbar actions; paste creates fresh IDs, remaps groups, switches to active side and applies predictable safe offsets. Interactive Windows GUI validation remains pending.
 - [ ] Layer ordering, lock, visibility, rename and multi-layer operations.
 
 ## 3. Document and template integration
@@ -83,6 +83,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46469511759` on commit `72ef38a77aef2150f8b6394111003d2c1866aa2a`: radial-gradient live painter wiring passed all three jobs (Windows editor compatibility and both canvas-engine spikes).
+- Run `46461430158` on commit `5561f5784105bc69e94446ae1f6f053f3faadd4c`: multi-object clipboard toolbar actions and safe paste bounds passed all three jobs.
 - Run `46459846977` on commit `d1258b302c907a548a139f851440ce556377181a`: PDF typography spacing and auto-fit changes passed all three workflow jobs, including Windows release build and portable ZIP packaging.
 - Run `46458466108` on commit `3f954a583affde4a39a80040b40e8948a342bec9`: viewport-relative Fit Page and centered Zoom to Selection passed all three workflow jobs, including Windows release build and portable ZIP packaging.
 - Run `46457134552` on commit `d337eace254032d82b753d6486c6939c245a86d1`: hand/pan tool and zoom controls passed all three workflow jobs, including Windows release build and portable ZIP packaging.
