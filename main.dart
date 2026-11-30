@@ -5255,15 +5255,15 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     recordUndo();
     final copy = CardLayer.fromJson(l.toJson());
     copy.id = 'editor_' + DateTime.now().microsecondsSinceEpoch.toString();
-    copy.x = (copy.x + 10).clamp(0.0, 330.0);
-    copy.y = (copy.y + 10).clamp(0.0, 330.0);
+    copy.x = (copy.x + 10).clamp(0.0, 330.0).toDouble();
+    copy.y = (copy.y + 10).clamp(0.0, 330.0).toDouble();
     setState(() { design.layers.add(copy); selectedId = copy.id; });
   }
 
   void reorderLayer(int direction) {
     final i = design.layers.indexWhere((e) => e.id == selectedId);
     if (i < 0) return;
-    final n = (i + direction).clamp(0, design.layers.length - 1);
+    final n = (i + direction).clamp(0, design.layers.length - 1).toInt();
     if (i == n) return;
     recordUndo();
     setState(() { final item = design.layers.removeAt(i); design.layers.insert(n, item); });
@@ -5392,7 +5392,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             Text(design.layers.length.toString() + ' objects', style: const TextStyle(fontSize: 11, color: Colors.white60)),
           ])),
           Expanded(child: LayoutBuilder(builder: (context, c) {
-            final displayH = math.min(math.max(180.0, c.maxHeight - 36), 610.0);
+            final displayH = math.min(math.max(180.0, c.maxHeight - 36), 610.0).toDouble();
             final scale = displayH / baseH;
             return Center(child: Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF151E2E), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -5404,8 +5404,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                     if (i < 0) return;
                     setState(() {
                       selectedId = id;
-                      design.layers[i].x = (design.layers[i].x + dx / scale).clamp(0.0, baseW);
-                      design.layers[i].y = (design.layers[i].y + dy / scale).clamp(0.0, baseH);
+                      design.layers[i].x = (design.layers[i].x + dx / scale).clamp(0.0, baseW).toDouble();
+                      design.layers[i].y = (design.layers[i].y + dy / scale).clamp(0.0, baseH).toDouble();
                     });
                   },
                 )),
