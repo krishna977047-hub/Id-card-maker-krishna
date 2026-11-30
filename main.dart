@@ -1202,6 +1202,8 @@ class CardLayer {
   double borderRadius;
   double opacity;
   String? imagePath;
+  String textAlign;
+  String fontFamily;
 
   CardLayer({
     required this.id,
@@ -1221,6 +1223,8 @@ class CardLayer {
     this.borderRadius = 4.0,
     this.opacity = 1.0,
     this.imagePath,
+    this.textAlign = 'left',
+    this.fontFamily = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -1241,6 +1245,8 @@ class CardLayer {
         'borderRadius': borderRadius,
         'opacity': opacity,
         'imagePath': imagePath,
+        'textAlign': textAlign,
+        'fontFamily': fontFamily,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1261,6 +1267,8 @@ class CardLayer {
         borderRadius: ((m['borderRadius'] ?? 4.0) as num).toDouble(),
         opacity: ((m['opacity'] ?? 1.0) as num).clamp(0.05, 1.0).toDouble(),
         imagePath: m['imagePath']?.toString(),
+        textAlign: m['textAlign']?.toString() ?? 'left',
+        fontFamily: m['fontFamily']?.toString() ?? '',
       );
 }
 
@@ -1335,6 +1343,9 @@ class CardDesign {
   double customHeaderHeight;
   double customFooterHeight;
   double customPhotoBorderWidth;
+  int photoBorderColor;
+  double customPhotoWidthScale;
+  double customPhotoHeightScale;
   double customDetailsLineSpacing;
   bool applyOverlay;
   bool useSignTransparent;
@@ -1424,6 +1435,9 @@ class CardDesign {
     this.customHeaderHeight = 1.0,
     this.customFooterHeight = 1.0,
     this.customPhotoBorderWidth = 2.2,
+    this.photoBorderColor = 0xFFF59E0B,
+    this.customPhotoWidthScale = 1.0,
+    this.customPhotoHeightScale = 1.0,
     this.customDetailsLineSpacing = 1.3,
     this.applyOverlay = false,
     this.useSignTransparent = true,
@@ -1513,6 +1527,9 @@ class CardDesign {
         customHeaderHeight: customHeaderHeight,
         customFooterHeight: customFooterHeight,
         customPhotoBorderWidth: customPhotoBorderWidth,
+        photoBorderColor: photoBorderColor,
+        customPhotoWidthScale: customPhotoWidthScale,
+        customPhotoHeightScale: customPhotoHeightScale,
         customDetailsLineSpacing: customDetailsLineSpacing,
         applyOverlay: false,
         useSignTransparent: useSignTransparent,
@@ -1602,6 +1619,9 @@ class CardDesign {
         'customHeaderHeight': customHeaderHeight,
         'customFooterHeight': customFooterHeight,
         'customPhotoBorderWidth': customPhotoBorderWidth,
+        'photoBorderColor': photoBorderColor,
+        'customPhotoWidthScale': customPhotoWidthScale,
+        'customPhotoHeightScale': customPhotoHeightScale,
         'customDetailsLineSpacing': customDetailsLineSpacing,
         'applyOverlay': applyOverlay,
         'useSignTransparent': useSignTransparent,
@@ -1697,6 +1717,9 @@ class CardDesign {
             ((m['customFooterHeight'] ?? 1.0) as num).clamp(0.7, 1.4).toDouble(),
         customPhotoBorderWidth:
             ((m['customPhotoBorderWidth'] ?? 2.2) as num).clamp(0.5, 5.0).toDouble(),
+        photoBorderColor: ((m['photoBorderColor'] ?? 0xFFF59E0B) as num).toInt(),
+        customPhotoWidthScale: ((m['customPhotoWidthScale'] ?? 1.0) as num).clamp(0.5, 2.0).toDouble(),
+        customPhotoHeightScale: ((m['customPhotoHeightScale'] ?? 1.0) as num).clamp(0.5, 2.0).toDouble(),
         customDetailsLineSpacing:
             ((m['customDetailsLineSpacing'] ?? 1.3) as num).clamp(0.5, 4.0).toDouble(),
         applyOverlay: (m['applyOverlay'] ?? false) == true,
@@ -3429,7 +3452,7 @@ class PdfEngine {
                             pw.Column(
                               mainAxisAlignment: pw.MainAxisAlignment.center,
                               children: [
-                                photoBox(42 * d.overlayPhotoScale, 52 * d.overlayPhotoScale),
+                                photoBox(42 * d.overlayPhotoScale * d.customPhotoWidthScale, 52 * d.overlayPhotoScale * d.customPhotoHeightScale),
                                 pw.SizedBox(height: 1.5),
                                 pw.Container(
                                   padding: const pw.EdgeInsets.symmetric(
@@ -3539,7 +3562,7 @@ class PdfEngine {
                               mainAxisSize: pw.MainAxisSize.min,
                               children: [
                                 pw.SizedBox(height: 1),
-                                photoBox(42 * d.overlayPhotoScale, 52 * d.overlayPhotoScale),
+                                photoBox(42 * d.overlayPhotoScale * d.customPhotoWidthScale, 52 * d.overlayPhotoScale * d.customPhotoHeightScale),
                                 pw.SizedBox(height: d.applyOverlay ? (3 + d.overlayPhotoTextGap * 0.55 + d.overlayTextOffsetY.clamp(0, 35) * 0.5) : 2),
                                 if (d.showName)
                                   pw.Text(
@@ -4066,11 +4089,16 @@ class LiveIdCardView extends StatelessWidget {
           width: l.width,
           height: l.height,
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: l.textAlign == 'center'
+                ? Alignment.center
+                : (l.textAlign == 'right' ? Alignment.centerRight : Alignment.centerLeft),
             child: Text(
               l.text,
+              textAlign: l.textAlign == 'center'
+                  ? TextAlign.center
+                  : (l.textAlign == 'right' ? TextAlign.right : TextAlign.left),
               style: AppFonts.style(
-                design.fontFamily,
+                l.fontFamily.isNotEmpty ? l.fontFamily : design.fontFamily,
                 TextStyle(
                   fontSize: l.fontSize,
                   fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
@@ -4398,7 +4426,7 @@ class LiveIdCardView extends StatelessWidget {
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border.all(color: accent, width: design.customPhotoBorderWidth),
+          border: Border.all(color: Color(design.photoBorderColor), width: design.customPhotoBorderWidth),
           borderRadius: BorderRadius.circular(rad),
           boxShadow: [
             BoxShadow(
@@ -4612,7 +4640,7 @@ class LiveIdCardView extends StatelessWidget {
                               children: [
                                 Transform.translate(
                                   offset: Offset(design.overlayPhotoOffsetX, design.overlayPhotoOffsetY),
-                                  child: photoWidget(60 * design.overlayPhotoScale, 74 * design.overlayPhotoScale),
+                                  child: photoWidget(60 * design.overlayPhotoScale * design.customPhotoWidthScale, 74 * design.overlayPhotoScale * design.customPhotoHeightScale),
                                 ),
                                 const SizedBox(height: 3.5),
                                 Container(
@@ -4736,7 +4764,7 @@ class LiveIdCardView extends StatelessWidget {
                             const SizedBox(height: 2),
                             Transform.translate(
                               offset: Offset(design.overlayPhotoOffsetX, design.overlayPhotoOffsetY),
-                              child: photoWidget(64 * design.overlayPhotoScale, 80 * design.overlayPhotoScale),
+                              child: photoWidget(64 * design.overlayPhotoScale * design.customPhotoWidthScale, 80 * design.overlayPhotoScale * design.customPhotoHeightScale),
                             ),
                             SizedBox(
                               height: design.applyOverlay
@@ -10647,9 +10675,15 @@ class _MainShellState extends State<MainShell> {
                         (v) => _design.overlayPhotoOffsetY = v),
                     _sliderRow('Photo Size Scale', _design.overlayPhotoScale,
                         0.6, 1.5, (v) => _design.overlayPhotoScale = v),
+                    _sliderRow('Photo Box Width', _design.customPhotoWidthScale,
+                        0.5, 2.0, (v) => _design.customPhotoWidthScale = v),
+                    _sliderRow('Photo Box Height', _design.customPhotoHeightScale,
+                        0.5, 2.0, (v) => _design.customPhotoHeightScale = v),
                     _sliderRow('Photo Border Thickness',
                         _design.customPhotoBorderWidth, 0.5, 4.5,
                         (v) => _design.customPhotoBorderWidth = v),
+                    _colorPickerRow('Photo Border Color', _design.photoBorderColor,
+                        (c) => _design.photoBorderColor = c),
                     _sliderRow('Details Line Spacing',
                         _design.customDetailsLineSpacing, 0.5, 3.8,
                         (v) => _design.customDetailsLineSpacing = v),
@@ -10681,6 +10715,9 @@ class _MainShellState extends State<MainShell> {
                           _design.overlayPhotoOffsetY = 0.0;
                           _design.overlayPhotoScale = 1.0;
                           _design.customPhotoBorderWidth = 2.2;
+                          _design.photoBorderColor = 0xFFF59E0B;
+                          _design.customPhotoWidthScale = 1.0;
+                          _design.customPhotoHeightScale = 1.0;
                           _design.customDetailsLineSpacing = 1.3;
                           _design.detailsYOffset = 2.0;
                           _design.cardWidthMm = 54.0;
@@ -10819,6 +10856,22 @@ class _MainShellState extends State<MainShell> {
                             ),
                             _sliderRow('Font Size', sel.fontSize, 6, 30,
                                 (v) => sel.fontSize = v),
+                            DropdownButtonFormField<String>(
+                              value: sel.textAlign,
+                              decoration: const InputDecoration(labelText: 'Text Alignment', isDense: true),
+                              items: const [
+                                DropdownMenuItem(value: 'left', child: Text('Left')),
+                                DropdownMenuItem(value: 'center', child: Text('Center')),
+                                DropdownMenuItem(value: 'right', child: Text('Right')),
+                              ],
+                              onChanged: (v) { if (v != null) setState(() => sel.textAlign = v); _saveData(); },
+                            ),
+                            DropdownButtonFormField<String>(
+                              value: AppFonts.families.contains(sel.fontFamily) ? sel.fontFamily : _design.fontFamily,
+                              decoration: const InputDecoration(labelText: 'Layer Font', isDense: true),
+                              items: AppFonts.families.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
+                              onChanged: (v) { if (v != null) setState(() => sel.fontFamily = v); _saveData(); },
+                            ),
                           ],
                           _sliderRow('X Position', sel.x, 0, 320,
                               (v) => sel.x = v),
@@ -10832,9 +10885,14 @@ class _MainShellState extends State<MainShell> {
                               (v) => sel.rotation = v),
                           _sliderRow('Opacity', sel.opacity, 0.1, 1.0,
                               (v) => sel.opacity = v),
-                          if (sel.type != 'image')
-                            _colorPickerRow('Layer Color', sel.color,
+                          if (sel.type != 'image') ...[
+                            _colorPickerRow('Layer Color / Text Color', sel.color,
                                 (c) => sel.color = c),
+                            _sliderRow('Border Thickness', sel.borderWidth, 0, 8,
+                                (v) => sel.borderWidth = v),
+                            _colorPickerRow('Border Color', sel.borderColor,
+                                (c) => sel.borderColor = c),
+                          ],
                         ],
                       ),
                     );
