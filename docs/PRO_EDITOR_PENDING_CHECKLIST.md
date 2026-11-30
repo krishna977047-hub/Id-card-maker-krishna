@@ -13,7 +13,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Zoom controls and scrollable canvas viewport.
 - [x] Keyboard shortcuts, undo/redo, arrow-key nudging.
 - [x] Rulers and smart alignment guides.
-- [x] Equal horizontal/vertical distribution controls for 3+ selected objects.
+- [~] Equal horizontal/vertical distribution controls for 3+ selected objects (committed; awaiting clean CI verification).
 - [~] Validate smart-snap accuracy, locked/hidden-layer behavior, group operations and undo/redo together.
 
 ## 2. Advanced vector/design tools
@@ -61,7 +61,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Old saved designs load; new editor saves safely as a copy.
 
 ## 6. Engine and architecture decision
-- [~] Isolated Windows compatibility spikes for `flutter_canvas_editor` and `canvas_editor_flutter`.
+- [x] Isolated Windows CI compatibility spikes for `flutter_canvas_editor` and `canvas_editor_flutter` both compile/analyze successfully; manual Windows runtime interaction is still pending.
 - [ ] Review both spike build/analyzer results and inspect actual Windows runtime interaction.
 - [ ] Compare licensing, SDK constraints, maintenance, performance and feature gaps.
 - [ ] Select engine only if it passes Windows runtime and round-trip tests; otherwise keep/improve native editor.
@@ -77,6 +77,10 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Performance test with a realistic large batch and layered design.
 - [ ] Android compatibility audit/build if Android remains a supported target.
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
+
+## Latest CI checkpoint
+- Run `46423406609`: both engine-spike jobs succeeded; the Windows application analyzer failed on unsupported distribution icon constants and redundant null assertions.
+- Fix committed as `dd0065db05b05724191cfc8ec3dec84e0a7b43ef`; replacement Windows CI run `46424091409` is queued. Do not mark the distribution/snap batch complete until it passes.
 
 ## Work order
 1. Finish and inspect current CI; fix failures before stacking risky changes.
