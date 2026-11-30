@@ -4065,6 +4065,7 @@ class LiveIdCardView extends StatelessWidget {
   final String? selectedLayerId;
   final void Function(String id)? onSelectLayer;
   final void Function(String id, double dx, double dy)? onDragLayer;
+  final void Function(String id, double dx, double dy)? onResizeLayer;
 
   const LiveIdCardView({
     super.key,
@@ -4074,6 +4075,7 @@ class LiveIdCardView extends StatelessWidget {
     this.selectedLayerId,
     this.onSelectLayer,
     this.onDragLayer,
+    this.onResizeLayer,
   });
 
   File? _validFile(String? path) {
@@ -4123,7 +4125,7 @@ class LiveIdCardView extends StatelessWidget {
                   ? TextAlign.center
                   : (l.textAlign == 'right' ? TextAlign.right : TextAlign.left),
               style: AppFonts.style(
-                design.fontFamily,
+                l.fontFamily.isNotEmpty ? l.fontFamily : design.fontFamily,
                 TextStyle(
                   fontSize: l.fontSize,
                   fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
@@ -4178,11 +4180,27 @@ class LiveIdCardView extends StatelessWidget {
       }
 
       if (isSel) {
-        child = Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.amber, width: 1.5),
-          ),
-          child: child,
+        child = Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              decoration: BoxDecoration(border: Border.all(color: Colors.amber, width: 1.5)),
+              child: child,
+            ),
+            if (onResizeLayer != null)
+              Positioned(
+                right: -7,
+                bottom: -7,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: (d) => onResizeLayer?.call(l.id, d.delta.dx, d.delta.dy),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.resizeDownRight,
+                    child: Container(width: 14, height: 14, decoration: BoxDecoration(color: Colors.amber, border: Border.all(color: Colors.black, width: 1), borderRadius: BorderRadius.circular(3))),
+                  ),
+                ),
+              ),
+          ],
         );
       }
       if (l.opacity < 0.99) {
@@ -5319,6 +5337,12 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             decoration: const InputDecoration(labelText: 'Text content', isDense: true, border: OutlineInputBorder()),
             onChanged: (v) { recordUndo(); setState(() => l.text = v); }),
           slider('Font size', l.fontSize, 5, 34, (v) => setState(() => l.fontSize = v)),
+          DropdownButtonFormField<String>(
+            value: AppFonts.families.contains(l.fontFamily) ? l.fontFamily : (AppFonts.families.contains(design.fontFamily) ? design.fontFamily : 'Poppins'),
+            decoration: const InputDecoration(labelText: 'Object font family', isDense: true),
+            items: AppFonts.families.map((f) => DropdownMenuItem(value: f, child: Text(f, style: const TextStyle(fontSize: 12)))).toList(),
+            onChanged: (v) { if (v != null) changeLayer((x) => x.fontFamily = v); },
+          ),
           SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Bold', style: TextStyle(fontSize: 12)), value: l.bold, onChanged: (v) => changeLayer((x) => x.bold = v)),
           DropdownButtonFormField<String>(value: l.textAlign, decoration: const InputDecoration(labelText: 'Text alignment', isDense: true),
             items: const [DropdownMenuItem(value: 'left', child: Text('Left')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'right', child: Text('Right'))],
@@ -5406,6 +5430,15 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                       selectedId = id;
                       design.layers[i].x = (design.layers[i].x + dx / scale).clamp(0.0, baseW).toDouble();
                       design.layers[i].y = (design.layers[i].y + dy / scale).clamp(0.0, baseH).toDouble();
+                    });
+                  },
+                  onResizeLayer: (id, dx, dy) {
+                    final i = design.layers.indexWhere((x) => x.id == id);
+                    if (i < 0) return;
+                    setState(() {
+                      selectedId = id;
+                      design.layers[i].width = (design.layers[i].width + dx / scale).clamp(8.0, baseW).toDouble();
+                      design.layers[i].height = (design.layers[i].height + dy / scale).clamp(2.0, baseH).toDouble();
                     });
                   },
                 )),
