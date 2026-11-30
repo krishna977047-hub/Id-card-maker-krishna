@@ -4418,32 +4418,36 @@ class LiveIdCardView extends StatelessWidget {
       final bool isSel = selectedLayerIds?.contains(l.id) ?? selectedLayerId == l.id;
       Widget child;
       if (l.type == 'text') {
+        final textAlignment = l.textAlign == 'center'
+            ? Alignment.center
+            : (l.textAlign == 'right' ? Alignment.centerRight : Alignment.centerLeft);
+        final textWidget = Text(
+          l.text,
+          textAlign: l.textAlign == 'center'
+              ? TextAlign.center
+              : (l.textAlign == 'right' ? TextAlign.right : TextAlign.left),
+          style: AppFonts.style(
+            l.fontFamily.isNotEmpty ? l.fontFamily : design.fontFamily,
+            TextStyle(
+              fontSize: l.fontSize,
+              fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
+              fontStyle: l.italic ? FontStyle.italic : FontStyle.normal,
+              decoration: l.underline ? TextDecoration.underline : TextDecoration.none,
+              letterSpacing: l.letterSpacing,
+              height: l.lineSpacing,
+              color: Color(l.color),
+            ),
+            customFontPath: design.customFontPath,
+          ),
+        );
         child = SizedBox(
           width: l.width,
           height: l.height,
           child: Align(
-            alignment: l.textAlign == 'center'
-                ? Alignment.center
-                : (l.textAlign == 'right' ? Alignment.centerRight : Alignment.centerLeft),
-            child: Text(
-              l.text,
-              textAlign: l.textAlign == 'center'
-                  ? TextAlign.center
-                  : (l.textAlign == 'right' ? TextAlign.right : TextAlign.left),
-              style: AppFonts.style(
-                l.fontFamily.isNotEmpty ? l.fontFamily : design.fontFamily,
-                TextStyle(
-                  fontSize: l.fontSize,
-                  fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
-                  fontStyle: l.italic ? FontStyle.italic : FontStyle.normal,
-                  decoration: l.underline ? TextDecoration.underline : TextDecoration.none,
-                  letterSpacing: l.letterSpacing,
-                  height: l.lineSpacing,
-                  color: Color(l.color),
-                ),
-                customFontPath: design.customFontPath,
-              ),
-            ),
+            alignment: textAlignment,
+            child: l.textAutoFit
+                ? FittedBox(fit: BoxFit.scaleDown, alignment: textAlignment, child: textWidget)
+                : textWidget,
           ),
         );
       } else if (l.type == 'rect') {
