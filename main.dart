@@ -1353,6 +1353,13 @@ class CardLayer {
   List<Offset> customInHandles;
   List<Offset> customOutHandles;
   bool closedPath;
+  double letterSpacing;
+  double lineSpacing;
+  bool textAutoFit;
+  double imageCropX;
+  double imageCropY;
+  bool lockAspectRatio;
+  String strokeDash;
 
   CardLayer({
     required this.id,
@@ -1389,6 +1396,13 @@ class CardLayer {
     this.customInHandles = const <Offset>[],
     this.customOutHandles = const <Offset>[],
     this.closedPath = false,
+    this.letterSpacing = 0.0,
+    this.lineSpacing = 1.0,
+    this.textAutoFit = false,
+    this.imageCropX = 0.5,
+    this.imageCropY = 0.5,
+    this.lockAspectRatio = false,
+    this.strokeDash = 'solid',
   });
 
   Map<String, dynamic> toJson() => {
@@ -1426,6 +1440,13 @@ class CardLayer {
         'customInHandles': customInHandles.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
         'customOutHandles': customOutHandles.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
         'closedPath': closedPath,
+        'letterSpacing': letterSpacing,
+        'lineSpacing': lineSpacing,
+        'textAutoFit': textAutoFit,
+        'imageCropX': imageCropX,
+        'imageCropY': imageCropY,
+        'lockAspectRatio': lockAspectRatio,
+        'strokeDash': strokeDash,
       };
 
   factory CardLayer.fromJson(Map<String, dynamic> m) => CardLayer(
@@ -1463,6 +1484,13 @@ class CardLayer {
         customInHandles: (m['customInHandles'] is List) ? (m['customInHandles'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0), ((p['y'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0))).toList() : <Offset>[],
         customOutHandles: (m['customOutHandles'] is List) ? (m['customOutHandles'] as List).whereType<Map>().map((p) => Offset(((p['x'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0), ((p['y'] ?? 0.0) as num).toDouble().clamp(-1.0, 1.0))).toList() : <Offset>[],
         closedPath: (m['closedPath'] ?? false) == true,
+        letterSpacing: ((m['letterSpacing'] ?? 0.0) as num).clamp(-2.0, 10.0).toDouble(),
+        lineSpacing: ((m['lineSpacing'] ?? 1.0) as num).clamp(0.5, 3.0).toDouble(),
+        textAutoFit: (m['textAutoFit'] ?? false) == true,
+        imageCropX: ((m['imageCropX'] ?? 0.5) as num).clamp(0.0, 1.0).toDouble(),
+        imageCropY: ((m['imageCropY'] ?? 0.5) as num).clamp(0.0, 1.0).toDouble(),
+        lockAspectRatio: (m['lockAspectRatio'] ?? false) == true,
+        strokeDash: ['solid', 'dashed', 'dotted'].contains(m['strokeDash']?.toString()) ? m['strokeDash'].toString() : 'solid',
       );
 }
 
@@ -4409,6 +4437,8 @@ class LiveIdCardView extends StatelessWidget {
                   fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
                   fontStyle: l.italic ? FontStyle.italic : FontStyle.normal,
                   decoration: l.underline ? TextDecoration.underline : TextDecoration.none,
+                  letterSpacing: l.letterSpacing,
+                  height: l.lineSpacing,
                   color: Color(l.color),
                 ),
                 customFontPath: design.customFontPath,
@@ -4489,7 +4519,7 @@ class LiveIdCardView extends StatelessWidget {
             ? SizedBox(
                 width: l.width,
                 height: l.height,
-                child: Image.memory(_CardLayerImageProcessor.bytesFor(l) ?? f.readAsBytesSync(), fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain)), 
+                child: Image.memory(_CardLayerImageProcessor.bytesFor(l) ?? f.readAsBytesSync(), fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain), alignment: Alignment((l.imageCropX - 0.5) * 2, (l.imageCropY - 0.5) * 2)),  
               )
             : const SizedBox.shrink();
       } else {
@@ -5991,7 +6021,9 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             ],
             onChanged: (v) { if (v != null) changeLayer((x) => x.imageFit = v); },
           ),
-          const Text('Cover crops the image to fill the frame. Fill stretches it; Fit preserves the full image.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+          const Text('Cover crops the image to fill the frame. Use crop position to move the visible area.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+          slider('Crop horizontal', l.imageCropX, 0, 1, (v) => setState(() => l.imageCropX = v)),
+          slider('Crop vertical', l.imageCropY, 0, 1, (v) => setState(() => l.imageCropY = v)),
           const SizedBox(height: 10),
           slider('Brightness', l.imageBrightness, 0.5, 1.5, (v) => setState(() => l.imageBrightness = v)),
           slider('Contrast', l.imageContrast, 0.0, 2.0, (v) => setState(() => l.imageContrast = v)),
@@ -6026,6 +6058,9 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             decoration: const InputDecoration(labelText: 'Text content', isDense: true, border: OutlineInputBorder()),
             onChanged: (v) { recordUndo(); setState(() => l.text = v); }),
           slider('Font size', l.fontSize, 5, 34, (v) => setState(() => l.fontSize = v)),
+          slider('Letter spacing', l.letterSpacing, -2, 10, (v) => setState(() => l.letterSpacing = v)),
+          slider('Line spacing', l.lineSpacing, 0.5, 3, (v) => setState(() => l.lineSpacing = v)),
+          SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Auto-fit text to box', style: TextStyle(fontSize: 12)), value: l.textAutoFit, onChanged: (v) => changeLayer((x) => x.textAutoFit = v)),
           DropdownButtonFormField<String>(
             value: AppFonts.families.contains(l.fontFamily) ? l.fontFamily : (AppFonts.families.contains(design.fontFamily) ? design.fontFamily : 'Poppins'),
             decoration: const InputDecoration(labelText: 'Object font family', isDense: true),
@@ -6039,6 +6074,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             items: const [DropdownMenuItem(value: 'left', child: Text('Left')), DropdownMenuItem(value: 'center', child: Text('Center')), DropdownMenuItem(value: 'right', child: Text('Right'))],
             onChanged: (v) { if (v != null) changeLayer((x) => x.textAlign = v); }),
         ],
+        SwitchListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Lock aspect ratio', style: TextStyle(fontSize: 12)), value: l.lockAspectRatio, onChanged: (v) => changeLayer((x) => x.lockAspectRatio = v)),
         Wrap(spacing: 8, runSpacing: 8, children: [
           numberField('X position', l.x, (v) => l.x = v.clamp(0, baseW)),
           numberField('Y position', l.y, (v) => l.y = v.clamp(0, baseH)),
