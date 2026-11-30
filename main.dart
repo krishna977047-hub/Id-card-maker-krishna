@@ -5550,12 +5550,61 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
     ]));
   }
 
+  KeyEventResult handleEditorKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final control = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+
+    if (control && key == LogicalKeyboardKey.keyZ) { undo(); return KeyEventResult.handled; }
+    if (control && key == LogicalKeyboardKey.keyY) { redo(); return KeyEventResult.handled; }
+    if (control && key == LogicalKeyboardKey.keyD) { duplicateLayer(); return KeyEventResult.handled; }
+    if (control && key == LogicalKeyboardKey.keyG) {
+      if (shift) { ungroupSelection(); } else { groupSelection(); }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      setState(() { selectedId = null; selectedIds.clear(); });
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) {
+      deleteLayer();
+      return KeyEventResult.handled;
+    }
+
+    double dx = 0, dy = 0;
+    final step = shift ? 10.0 : 1.0;
+    if (key == LogicalKeyboardKey.arrowLeft) dx = -step;
+    if (key == LogicalKeyboardKey.arrowRight) dx = step;
+    if (key == LogicalKeyboardKey.arrowUp) dy = -step;
+    if (key == LogicalKeyboardKey.arrowDown) dy = step;
+    if (dx == 0 && dy == 0) return KeyEventResult.ignored;
+
+    final ids = selectedIds.isNotEmpty ? selectedIds.toList() : (selectedId == null ? <String>[] : <String>[selectedId!]);
+    if (ids.isEmpty) return KeyEventResult.ignored;
+    recordUndo();
+    setState(() {
+      for (final id in ids) {
+        final layer = design.layers.firstWhere((x) => x.id == id);
+        if (layer.locked || layer.isBack != showBack) continue;
+        var nx = layer.x + dx;
+        var ny = layer.y + dy;
+        if (snapToGrid) { nx = (nx / 5).round() * 5.0; ny = (ny / 5).round() * 5.0; }
+        layer.x = nx.clamp(0.0, design.isHorizontal ? 344.0 : 216.0).toDouble();
+        layer.y = ny.clamp(0.0, design.isHorizontal ? 216.0 : 344.0).toDouble();
+      }
+    });
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final horizontal = design.isHorizontal;
     final baseW = horizontal ? 344.0 : 216.0;
     final baseH = horizontal ? 216.0 : 344.0;
-    return Scaffold(
+    return Focus(
+      onKeyEvent: handleEditorKeyEvent,
+      child: Scaffold(
       backgroundColor: const Color(0xFF090E1A),
       appBar: AppBar(backgroundColor: const Color(0xFF111827), title: const Text('CardNova PRO • Design Editor', style: TextStyle(fontSize: 16)),
         actions: [
@@ -5653,6 +5702,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         ])),
         inspector(),
       ]),
+    ),
     );
   }
 }
