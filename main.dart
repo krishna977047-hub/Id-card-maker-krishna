@@ -6017,8 +6017,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
         groupMap.putIfAbsent(copy.groupId!, () => 'group_${stamp}_${groupMap.length}');
         copy.groupId = groupMap[copy.groupId!];
       }
-      copy.x = (copy.x + offset).clamp(0.0, maxX - copy.width).toDouble();
-      copy.y = (copy.y + offset).clamp(0.0, maxY - copy.height).toDouble();
+      copy.x = (copy.x + offset).clamp(0.0, math.max(0.0, maxX - copy.width)).toDouble();
+      copy.y = (copy.y + offset).clamp(0.0, math.max(0.0, maxY - copy.height)).toDouble();
       copies.add(copy);
     }
     setState(() {
@@ -6457,6 +6457,8 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             IconButton(tooltip: 'Zoom out', onPressed: () => setState(() => canvasZoom = (canvasZoom - 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_out, size: 18)),
             Text('${(canvasZoom * 100).round()}%', style: const TextStyle(fontSize: 10, color: Colors.white70)),
             IconButton(tooltip: 'Zoom in', onPressed: () => setState(() => canvasZoom = (canvasZoom + 0.1).clamp(0.5, 2.0)), icon: const Icon(Icons.zoom_in, size: 18)),
+            IconButton(tooltip: 'Copy selected objects (Ctrl+C)', onPressed: copySelection, icon: const Icon(Icons.copy, size: 17)),
+            IconButton(tooltip: 'Paste objects (Ctrl+V)', onPressed: pasteSelection, icon: const Icon(Icons.content_paste, size: 17)),
             SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('Front')), ButtonSegment(value: true, label: Text('Back'))], selected: {showBack}, onSelectionChanged: (v) => setState(() => showBack = v.first), showSelectedIcon: false),
             const SizedBox(width: 12),
             Text(design.layers.length.toString() + ' objects • ' + selectedIds.length.toString() + ' selected', style: const TextStyle(fontSize: 11, color: Colors.white60)),
