@@ -20,13 +20,13 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Freehand pencil/brush with editable stroke width, color and smoothing.
 - [ ] Pen tool with Bezier curves, node selection and handle editing.
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
-- [ ] Polygon, star, custom path and duplicate/reflect tools.
+- [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
+- [ ] Custom path/node editing and duplicate/reflect tools.
 - [ ] Fill modes: solid, linear/radial gradient and transparency.
 - [ ] Stroke controls: width, dash, cap, join and inside/center/outside alignment where supported.
 - [ ] Object effects: shadow, outline and controlled blur; avoid effects that break print output.
 - [x] Image fit modes: contain, cover (center crop) and fill; persisted as an optional backward-compatible `imageFit` field and rendered in both live canvas and PDF.
 - [ ] Advanced crop positioning, clipping masks and image positioning.
-- [ ] Image adjustments: brightness, contrast, saturation and grayscale.
 - [ ] Image adjustments: brightness, contrast, saturation and grayscale.
 - [x] Text inspector controls: font family, size, bold, italic, underline and left/center/right paragraph alignment.
 - [ ] Advanced typography: line spacing, letter spacing and text box fitting.
