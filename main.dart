@@ -1256,6 +1256,10 @@ class CardLayer {
   double opacity;
   String? imagePath;
   String imageFit; // contain, cover (center crop), fill
+  double imageBrightness;
+  double imageContrast;
+  double imageSaturation;
+  bool imageGrayscale;
   String textAlign;
   String fontFamily;
   bool visible;
@@ -1283,6 +1287,10 @@ class CardLayer {
     this.opacity = 1.0,
     this.imagePath,
     this.imageFit = 'contain',
+    this.imageBrightness = 1.0,
+    this.imageContrast = 1.0,
+    this.imageSaturation = 1.0,
+    this.imageGrayscale = false,
     this.textAlign = 'left',
     this.fontFamily = '',
     this.visible = true,
@@ -1311,6 +1319,10 @@ class CardLayer {
         'opacity': opacity,
         'imagePath': imagePath,
         'imageFit': imageFit,
+        'imageBrightness': imageBrightness,
+        'imageContrast': imageContrast,
+        'imageSaturation': imageSaturation,
+        'imageGrayscale': imageGrayscale,
         'textAlign': textAlign,
         'fontFamily': fontFamily,
         'visible': visible,
@@ -1339,12 +1351,73 @@ class CardLayer {
         opacity: ((m['opacity'] ?? 1.0) as num).clamp(0.05, 1.0).toDouble(),
         imagePath: m['imagePath']?.toString(),
         imageFit: ['contain', 'cover', 'fill'].contains(m['imageFit']?.toString()) ? m['imageFit'].toString() : 'contain',
+        imageBrightness: ((m['imageBrightness'] ?? 1.0) as num).clamp(0.5, 1.5).toDouble(),
+        imageContrast: ((m['imageContrast'] ?? 1.0) as num).clamp(0.0, 2.0).toDouble(),
+        imageSaturation: ((m['imageSaturation'] ?? 1.0) as num).clamp(0.0, 2.0).toDouble(),
+        imageGrayscale: (m['imageGrayscale'] ?? false) == true,
         textAlign: m['textAlign']?.toString() ?? 'left',
         fontFamily: m['fontFamily']?.toString() ?? '',
         visible: (m['visible'] ?? true) == true,
         locked: (m['locked'] ?? false) == true,
         groupId: m['groupId']?.toString(),
       );
+}
+
+
+/// Shared, cached image adjustments for the live canvas and PDF export.
+class _CardLayerImageProcessor {
+  static final Map<String, Uint8List> _cache = <String, Uint8List>{};
+
+  static String keyFor(CardLayer layer) {
+    final path = layer.imagePath;
+    if (path == null || path.isEmpty) return '';
+    try {
+      final file = File(path);
+      if (!file.existsSync()) return '';
+      final stat = file.statSync();
+      return path + '|' + stat.modified.millisecondsSinceEpoch.toString() +
+          '|' + stat.size.toString() + '|' + layer.imageBrightness.toStringAsFixed(3) +
+          '|' + layer.imageContrast.toStringAsFixed(3) +
+          '|' + layer.imageSaturation.toStringAsFixed(3) +
+          '|' + layer.imageGrayscale.toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Uint8List? bytesFor(CardLayer layer) {
+    final key = keyFor(layer);
+    if (key.isEmpty) return null;
+    final cached = _cache[key];
+    if (cached != null) return cached;
+    try {
+      final file = File(layer.imagePath!);
+      final raw = file.readAsBytesSync();
+      if (layer.imageBrightness == 1.0 &&
+          layer.imageContrast == 1.0 &&
+          layer.imageSaturation == 1.0 &&
+          !layer.imageGrayscale) {
+        if (_cache.length > 120) _cache.clear();
+        _cache[key] = raw;
+        return raw;
+      }
+      final decoded = img_lib.decodeImage(raw);
+      if (decoded == null) return raw;
+      var adjusted = img_lib.adjustColor(
+        decoded,
+        brightness: layer.imageBrightness,
+        contrast: layer.imageContrast,
+        saturation: layer.imageSaturation,
+      );
+      if (layer.imageGrayscale) adjusted = img_lib.grayscale(adjusted);
+      final result = Uint8List.fromList(img_lib.encodePng(adjusted));
+      if (_cache.length > 120) _cache.clear();
+      _cache[key] = result;
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class CardDesign {
@@ -3020,6 +3093,23 @@ class SimpleBarcodePainter extends CustomPainter {
 class PdfEngine {
   static final Map<String, pw.MemoryImage> _imgCache = {};
 
+  static pw.MemoryImage? _loadLayerImg(CardLayer layer) {
+    final key = _CardLayerImageProcessor.keyFor(layer);
+    if (key.isEmpty) return null;
+    final cached = _imgCache[key];
+    if (cached != null) return cached;
+    final bytes = _CardLayerImageProcessor.bytesFor(layer);
+    if (bytes == null) return null;
+    try {
+      if (_imgCache.length > 300) _imgCache.clear();
+      final image = pw.MemoryImage(bytes);
+      _imgCache[key] = image;
+      return image;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static pw.MemoryImage? _loadImg(String? path) {
     if (path == null || path.isEmpty) return null;
     final cached = _imgCache[path];
@@ -3105,7 +3195,7 @@ class PdfEngine {
       } else if (l.type == 'polygon' || l.type == 'star') {
         child = pw.SizedBox(width: l.width * sx, height: l.height * sy, child: pw.SvgImage(svg: _editorShapeSvg(l.type, l.color, l.borderColor, l.borderWidth * sx)));
       } else if (l.type == 'image') {
-        final img = _loadImg(l.imagePath);
+        final img = _loadLayerImg(l);
         child = img != null
             ? pw.SizedBox(
                 width: l.width * sx,
@@ -4253,7 +4343,7 @@ class LiveIdCardView extends StatelessWidget {
             ? SizedBox(
                 width: l.width,
                 height: l.height,
-                child: Image.file(f, fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain)), 
+                child: Image.memory(_CardLayerImageProcessor.bytesFor(l) ?? f.readAsBytesSync(), fit: l.imageFit == 'cover' ? BoxFit.cover : (l.imageFit == 'fill' ? BoxFit.fill : BoxFit.contain)), 
               )
             : const SizedBox.shrink();
       } else {
@@ -5596,6 +5686,33 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
             onChanged: (v) { if (v != null) changeLayer((x) => x.imageFit = v); },
           ),
           const Text('Cover crops the image to fill the frame. Fill stretches it; Fit preserves the full image.', style: TextStyle(fontSize: 10, color: Colors.white54)),
+          const SizedBox(height: 10),
+          slider('Brightness', l.imageBrightness, 0.5, 1.5, (v) => setState(() => l.imageBrightness = v)),
+          slider('Contrast', l.imageContrast, 0.0, 2.0, (v) => setState(() => l.imageContrast = v)),
+          slider('Saturation', l.imageSaturation, 0.0, 2.0, (v) => setState(() => l.imageSaturation = v)),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Grayscale', style: TextStyle(fontSize: 12)),
+            value: l.imageGrayscale,
+            onChanged: (v) { recordUndo(); setState(() => l.imageGrayscale = v); },
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                recordUndo();
+                setState(() {
+                  l.imageBrightness = 1.0;
+                  l.imageContrast = 1.0;
+                  l.imageSaturation = 1.0;
+                  l.imageGrayscale = false;
+                });
+              },
+              icon: const Icon(Icons.restart_alt, size: 16),
+              label: const Text('Reset adjustments'),
+            ),
+          ),
         ],
         if (l.type == 'text') ...[
           const SizedBox(height: 8),
