@@ -5747,8 +5747,18 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                               }
                             }
                           }
-                          if (guideX != null) nx = candidateX + (guideX - ownXs.reduce((a, b) => (a - guideX).abs() < (b - guideX).abs() ? a : b));
-                          if (guideY != null) ny = candidateY + (guideY - ownYs.reduce((a, b) => (a - guideY).abs() < (b - guideY).abs() ? a : b));
+                          final snappedGuideX = guideX;
+                          final snappedGuideY = guideY;
+                          if (snappedGuideX != null) {
+                            final nearestOwnX = ownXs.reduce((a, b) =>
+                                (a - snappedGuideX).abs() < (b - snappedGuideX).abs() ? a : b);
+                            nx = candidateX + (snappedGuideX - nearestOwnX);
+                          }
+                          if (snappedGuideY != null) {
+                            final nearestOwnY = ownYs.reduce((a, b) =>
+                                (a - snappedGuideY).abs() < (b - snappedGuideY).abs() ? a : b);
+                            ny = candidateY + (snappedGuideY - nearestOwnY);
+                          }
                           smartVerticalGuides = guideX == null ? <double>[] : <double>[guideX];
                           smartHorizontalGuides = guideY == null ? <double>[] : <double>[guideY];
                         } else { smartVerticalGuides.clear(); smartHorizontalGuides.clear(); }
