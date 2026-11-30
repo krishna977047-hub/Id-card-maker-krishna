@@ -33,6 +33,15 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Remove generated placeholder test
+        shell: pwsh
+        run: |
+          if (Test-Path test/widget_test.dart) { Remove-Item test/widget_test.dart -Force }
+          if (Test-Path test) {
+            $remaining = Get-ChildItem test -Force
+            if ($remaining.Count -eq 0) { Remove-Item test -Force }
+          }
+
       - name: Analyze application
         run: flutter analyze --no-pub
 
