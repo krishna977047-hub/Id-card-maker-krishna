@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6508,7 +6509,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
                     });
                   },
                 ),
-                  )),
+                  ),
                   if (freehandMode && !handPanMode)
                     Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
                       onPanStart: (d) => beginFreehand(d.localPosition, scale),
