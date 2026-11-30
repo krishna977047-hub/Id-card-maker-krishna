@@ -17,7 +17,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [~] Validate smart-snap accuracy, locked/hidden-layer behavior, group operations and undo/redo together (static CI passed; interactive Windows GUI validation remains).
 
 ## 2. Advanced vector/design tools
-- [~] Freehand Pencil tool: draw directly on the card; strokes persist as editable normalized vector points, support color/width editing, undo, live canvas and PDF rendering. Stroke smoothing and pressure sensitivity remain pending validation.
+- [x] Freehand Pencil/Brush: draw directly on the card; editable normalized vector points persist with brush color, width and optional smoothing controls. Undo, live canvas and PDF SVG rendering use the same smoothing setting; pressure sensitivity remains pending.
 - [ ] Pen tool with Bezier curves, node selection and handle editing.
 - [x] Rounded rectangles using the existing backward-compatible `rect` layer, with editable corner radius; live canvas and PDF renderers already honor the radius.
 - [x] Polygon and five-point star insertion with editable size, fill, stroke and rotation; both render in the live editor and PDF export.
