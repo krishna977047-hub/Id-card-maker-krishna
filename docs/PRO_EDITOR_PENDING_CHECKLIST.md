@@ -38,10 +38,10 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 ## 3. Document and template integration
 - [~] JSON round-trip preserves unknown fields for Student/CardLayer/CardDesign/SchoolProject; supported-feature engine adapter proof remains pending.
 - [x] Preserve unsupported/legacy fields; `Student`, `CardLayer`, `CardDesign` and `SchoolProject` retain unknown JSON properties through parse/serialize; nested model fields are preserved and canonical fields take precedence.
-- [~] Template application clones and retains all existing CardLayer objects (including front/back side flags and preserved JSON fields) while applying template defaults; visual and saved-project regression validation remains pending.
+- [~] Template application clones and retains all existing CardLayer objects (including front/back side flags and preserved JSON fields) while applying template defaults; regression test also checks school metadata and field-visibility settings. Visual and saved-project regression validation remains pending.
 - [~] Save as New Design already clones the source into a separate custom template without overwriting the built-in; interactive save/reopen validation remains pending.
 - [~] Front/back layers are stored with independent `CardLayer.isBack` flags; live editor and PDF renderer filter layers by selected side, and legacy card preview/PDF have separate back-side rendering. Full UI side-switch/save/reopen and printed duplex alignment validation remain pending.
-- [ ] Template placeholders and student-data merge remain compatible.
+- [~] Template application regression covers preservation of school name, tagline, emergency phone, back-side rules and field visibility settings alongside independent front/back layers; student-record merge into every placeholder and live preview remains to be validated.
 - [ ] Autosave/recovery and clear unsaved-change handling.
 - [ ] Keep current editor as fallback until new editor parity is proven.
 
@@ -85,6 +85,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - Duplex PDF regression implementation: paired front/back page sequencing and mirrored back-side slot indexing are covered by `test/model_json_compatibility_test.dart`; runs `46576902046`, `46576905888`, `46576911759` and latest `46576953554` all passed all three jobs.
 
 ## Latest CI checkpoint
+- Run `46603468505` on commit `69b3d3a7047e705ebc463dc49abfbe229999671e`: all three jobs passed (Windows editor compatibility and both canvas-engine spikes); the missing `dart:ui` Color import in the template compatibility test is fixed.
 - Run `46571496633` on checklist commit `28f56c64439af0fdf1072012338db2d4aa6b901e`: all three jobs passed.
 - Runs `46570698608` and `46570709463` on the JSON round-trip regression batch: all three jobs passed in both runs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46569970080` on commit `7be827407a4a66089758238e5d52eb0c07c62a2e`: unknown JSON field preservation passed all three jobs.
