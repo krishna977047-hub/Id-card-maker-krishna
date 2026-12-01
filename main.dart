@@ -10966,22 +10966,11 @@ class _MainShellState extends State<MainShell> {
         final headers = List.generate(headerRow.length, (c) => _readExcelCell(headerRow[c]).toLowerCase().trim());
         int findCol(List<String> keys, int fallback,
             {List<String> exclude = const []}) {
-          // Prefer exact heading matches first so "Name" never accidentally
-          // binds to an earlier "Father Name" column.
-          for (final k in keys) {
-            for (int c = 0; c < headers.length; c++) {
-              if (headers[c] == k) return c;
-            }
-          }
-          for (final k in keys) {
-            for (int c = 0; c < headers.length; c++) {
-              final h = headers[c];
-              if (h.contains(k) && !exclude.any((x) => h.contains(x))) {
-                return c;
-              }
-            }
-          }
-          return fallback;
+          // Normalize heading punctuation/spacing and prefer exact matches,
+          // so "Name" never binds to "Father Name" or "Mother Name".
+          return findExcelHeaderColumn(
+            headers, keys, fallback, exclude: exclude,
+          );
         }
         final hasHeader = headers.any((h) =>
             _hasAnyHeader(h, ['name','roll','id','नाम','विद्यार्थी','छात्र','अनुक्रमांक','रोल','क्रमांक']));
@@ -14268,6 +14257,40 @@ String crossScriptPhotoMatchKey(String value) {
 }
 
 
+
+/// Normalizes common Excel heading separators without changing cell data.
+String normalizeExcelHeader(String value) {
+  return value.toLowerCase().trim()
+      .replaceAll(RegExp(r'[\\s._\\-/#()]+'), ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ')
+      .trim();
+}
+
+/// Finds an Excel column by exact normalized heading before safe partial matches.
+int findExcelHeaderColumn(
+  List<String> headers,
+  List<String> keys,
+  int fallback, {
+  List<String> exclude = const [],
+}) {
+  final normalizedHeaders = headers.map(normalizeExcelHeader).toList();
+  final normalizedKeys = keys.map(normalizeExcelHeader).toList();
+  final normalizedExcludes = exclude.map(normalizeExcelHeader).toList();
+  for (final key in normalizedKeys) {
+    final index = normalizedHeaders.indexOf(key);
+    if (index >= 0) return index;
+  }
+  for (final key in normalizedKeys) {
+    for (var index = 0; index < normalizedHeaders.length; index++) {
+      final header = normalizedHeaders[index];
+      if (header.contains(key) &&
+          !normalizedExcludes.any((word) => header.contains(word))) {
+        return index;
+      }
+    }
+  }
+  return fallback;
+}
 
 /// Exact, leading-zero-tolerant roll-number matching for photo filenames.
 /// Numeric tokens are matched as whole tokens so roll 101 never matches 1101.
