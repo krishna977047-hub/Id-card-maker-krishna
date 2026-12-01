@@ -1127,6 +1127,7 @@ class Student {
   String customField2;
   String? photoPath;
   String? rawPhotoPath;
+  final Map<String, dynamic> preservedJson;
 
   Student({
     required this.id,
@@ -1144,9 +1145,11 @@ class Student {
     this.customField2 = '',
     this.photoPath,
     this.rawPhotoPath,
+    this.preservedJson = const <String, dynamic>{},
   });
 
   Map<String, dynamic> toJson() => {
+        ...preservedJson,
         'id': id,
         'rollNo': rollNo,
         'name': name,
@@ -1181,6 +1184,7 @@ class Student {
         customField2: m['customField2']?.toString() ?? '',
         photoPath: m['photoPath']?.toString(),
         rawPhotoPath: m['rawPhotoPath']?.toString(),
+        preservedJson: Map<String, dynamic>.from(m),
       );
 }
 
@@ -1475,6 +1479,7 @@ class CardLayer {
   bool gradientRadial;
   double fillOpacity;
   String imageMask;
+  final Map<String, dynamic> preservedJson;
 
   CardLayer({
     required this.id,
@@ -1532,9 +1537,11 @@ class CardLayer {
     this.gradientRadial = false,
     this.fillOpacity = 1.0,
     this.imageMask = 'rectangle',
+    this.preservedJson = const <String, dynamic>{},
   });
 
   Map<String, dynamic> toJson() => {
+        ...preservedJson,
         'id': id,
         'layerName': layerName,
         'type': type,
@@ -1648,6 +1655,7 @@ class CardLayer {
         gradientRadial: (m['gradientRadial'] ?? false) == true,
         fillOpacity: ((m['fillOpacity'] ?? 1.0) as num).clamp(0.0, 1.0).toDouble(),
         imageMask: ['rectangle', 'rounded', 'circle'].contains(m['imageMask']?.toString()) ? m['imageMask'].toString() : 'rectangle',
+        preservedJson: Map<String, dynamic>.from(m),
       );
 }
 
@@ -1800,6 +1808,7 @@ class CardDesign {
   double backShiftXMm;
   double backShiftYMm;
   List<CardLayer> layers;
+  final Map<String, dynamic> preservedJson;
 
   CardDesign({
     this.category = 'School',
@@ -1894,6 +1903,7 @@ class CardDesign {
     this.backShiftXMm = 0.0,
     this.backShiftYMm = 0.0,
     List<CardLayer>? layers,
+    this.preservedJson = const <String, dynamic>{},
   }) : layers = layers ?? [];
 
   CardDesign copyWithTemplate(CardTemplate t) => CardDesign(
@@ -1988,9 +1998,11 @@ class CardDesign {
         backShiftXMm: backShiftXMm,
         backShiftYMm: backShiftYMm,
         layers: layers.map((e) => CardLayer.fromJson(e.toJson())).toList(),
+        preservedJson: preservedJson,
       );
 
   Map<String, dynamic> toJson() => {
+        ...preservedJson,
         'category': category,
         'orgName': orgName,
         'tagline': tagline,
@@ -2186,6 +2198,7 @@ class CardDesign {
         backShiftXMm: ((m['backShiftXMm'] ?? 0.0) as num).clamp(-5.0, 5.0).toDouble(),
         backShiftYMm: ((m['backShiftYMm'] ?? 0.0) as num).clamp(-5.0, 5.0).toDouble(),
         layers: ((m['layers'] as List?) ?? []).map((e) => CardLayer.fromJson(Map<String, dynamic>.from(e))).toList(),
+        preservedJson: Map<String, dynamic>.from(m),
       );
 }
 
@@ -2196,6 +2209,7 @@ class SchoolProject {
   String updatedAt;
   CardDesign design;
   List<Student> students;
+  final Map<String, dynamic> preservedJson;
 
   SchoolProject({
     required this.id,
@@ -2203,9 +2217,11 @@ class SchoolProject {
     required this.updatedAt,
     required this.design,
     required this.students,
+    this.preservedJson = const <String, dynamic>{},
   });
 
   Map<String, dynamic> toJson() => {
+        ...preservedJson,
         'id': id,
         'name': name,
         'updatedAt': updatedAt,
@@ -2223,6 +2239,7 @@ class SchoolProject {
         students: ((m['students'] as List?) ?? [])
             .map((e) => Student.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
+        preservedJson: Map<String, dynamic>.from(m),
       );
 }
 
