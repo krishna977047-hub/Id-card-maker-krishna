@@ -169,6 +169,20 @@ void main() {
   });
 
 
+  group('Ambiguous photo match candidate handling', () {
+    test('does not select the first of multiple duplicate candidates', () {
+      expect(uniquePhotoMatchCandidate(['student-a', 'student-b']), isNull);
+    });
+
+    test('returns the only matching candidate', () {
+      expect(uniquePhotoMatchCandidate(['student-a']), 'student-a');
+    });
+
+    test('returns null when there are no matching candidates', () {
+      expect(uniquePhotoMatchCandidate<String>([]), isNull);
+    });
+  });
+
   group('Photo filename roll-number matching', () {
     test('matches roll number with leading zeros in filename token', () {
       expect(photoFilenameMatchesRollNumber(
