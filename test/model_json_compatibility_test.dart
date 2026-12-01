@@ -169,6 +169,37 @@ void main() {
   });
 
 
+  group('Photo filename roll-number matching', () {
+    test('matches roll number with leading zeros in filename token', () {
+      expect(photoFilenameMatchesRollNumber(
+        baseName: 'Roll_000105_Aarav', rollNumber: '105',
+        tokens: ['roll', '000105', 'aarav'], cleanedBase: 'roll000105aarav',
+        cleanedRoll: '105',
+      ), isTrue);
+    });
+
+    test('matches roll number when student data contains leading zeros', () {
+      expect(photoFilenameMatchesRollNumber(
+        baseName: '105', rollNumber: '000105', tokens: ['105'],
+        cleanedBase: '105', cleanedRoll: '000105',
+      ), isTrue);
+    });
+
+    test('does not match a roll number as a substring of another number', () {
+      expect(photoFilenameMatchesRollNumber(
+        baseName: '1101_Aarav', rollNumber: '101',
+        tokens: ['1101', 'aarav'], cleanedBase: '1101aarav', cleanedRoll: '101',
+      ), isFalse);
+    });
+
+    test('does not match empty roll numbers', () {
+      expect(photoFilenameMatchesRollNumber(
+        baseName: 'photo_1', rollNumber: '', tokens: ['photo', '1'],
+        cleanedBase: 'photo1', cleanedRoll: '',
+      ), isFalse);
+    });
+  });
+
   group('Hindi and English photo filename matching', () {
     test('Devanagari Rahul Sharma matches English Rahul_Sharma filename key', () {
       expect(
