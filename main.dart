@@ -6958,6 +6958,7 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  int _textTokenInsertVersion = 0;
   int _tab = 0;
   bool _showBack = false;
   int _selectedIdx = 0;
