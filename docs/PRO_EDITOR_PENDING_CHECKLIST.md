@@ -55,7 +55,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Verify color, transparency, fonts, image quality and dimensions in exported files.
 
 ## 5. Existing app regression — must not break
-- [ ] Excel import: English stays English; no Hindi translation/transliteration; mapping and row counts stable.
+- [~] Excel import: English stays English; no Hindi translation/transliteration; exact/partial heading mapping and realistic school-register header cases are regression-tested. CI verification pending; real workbook import and row-count validation remain pending.
 - [ ] Student add/edit/delete/search/class filters remain stable.
 - [~] Hindi/English photo matching helpers are extracted and regression-tested for Rahul Sharma, Pooja Verma and tolerant spelling; CI run `46583029242` passed all three jobs. Real photo-folder matching and manual photo assignment still need Windows GUI validation.
 - [ ] School name, logo, tagline, colors and ID-card fields render correctly.
