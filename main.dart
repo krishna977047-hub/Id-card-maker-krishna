@@ -10178,7 +10178,7 @@ class _MainShellState extends State<MainShell> {
       if (usedStudentIds.contains(s.id)) return false;
       final name = s.name.trim().toLowerCase();
       if (name.isEmpty) return false;
-      final firstWord = name.split(RegExp(r'\\s+')).first;
+      final firstWord = name.split(RegExp(r'\s+')).first;
       return firstWord.length >= 3 &&
           (baseAlphaNum == _cleanKey(firstWord) || tokens.contains(firstWord));
     }).toList();
