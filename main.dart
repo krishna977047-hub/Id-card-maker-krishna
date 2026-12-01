@@ -10334,50 +10334,10 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  // Hindi/English matching helpers: transliterate Devanagari names so
-  // English photo filenames (e.g. Rahul_Sharma.jpg) can match Hindi Excel names.
-  String _toRomanHindi(String input) {
-    const consonants = <String, String>{
-      'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny',
-      'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
-      'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v',
-      'श':'sh','ष':'sh','स':'s','ह':'h','क़':'q','ख़':'kh','ग़':'g','ज़':'z','ड़':'r','ढ़':'rh','फ़':'f',
-    };
-    const vowels = <String, String>{
-      'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au',
-      'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au',
-    };
-    final runes = input.toLowerCase().runes.map(String.fromCharCode).toList();
-    final out = StringBuffer();
-    for (int i=0; i<runes.length; i++) {
-      final ch=runes[i];
-      if (consonants.containsKey(ch)) {
-        out.write(consonants[ch]);
-        if (i+1<runes.length && runes[i+1]=='्') { i++; }
-        else if (i+1<runes.length && vowels.containsKey(runes[i+1]) && runes[i+1].codeUnitAt(0)>=0x093E) {
-          out.write(vowels[runes[++i]]);
-        } else if (i+1>=runes.length || runes[i+1]!='़') {
-          out.write('a');
-        }
-      } else if (vowels.containsKey(ch)) {
-        out.write(vowels[ch]);
-      } else if (ch=='ं' || ch=='ँ' || ch=='ः') {
-        out.write('n');
-      } else if (RegExp(r'[a-z0-9]').hasMatch(ch)) {
-        out.write(ch);
-      } else if (ch.trim().isEmpty) {
-        out.write(' ');
-      }
-    }
-    return out.toString();
-  }
+  // Keep matching logic testable without changing the import/photo workflow.
+  String _toRomanHindi(String input) => transliterateHindiToRoman(input);
 
-  String _crossScriptPhotoKey(String value) {
-    final roman = _toRomanHindi(value);
-    // Remove vowels as a tolerant fallback for spellings such as Rahul/Raahul.
-    return roman.replaceAll(RegExp(r'[^a-z0-9]'), '')
-        .replaceAll(RegExp(r'[aeiou]'), '');
-  }
+  String _crossScriptPhotoKey(String value) => crossScriptPhotoMatchKey(value);
 
   bool _hasAnyHeader(String header, List<String> words) =>
       words.any((word) => header.contains(word));
@@ -14263,3 +14223,49 @@ class _MainShellState extends State<MainShell> {
     );
   }
 }
+
+// Hindi/English matching helpers: transliterate Devanagari names so
+// English photo filenames (e.g. Rahul_Sharma.jpg) can match Hindi Excel names.
+String transliterateHindiToRoman(String input) {
+  const consonants = <String, String>{
+    'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny',
+    'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+    'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v',
+    'श':'sh','ष':'sh','स':'s','ह':'h','क़':'q','ख़':'kh','ग़':'g','ज़':'z','ड़':'r','ढ़':'rh','फ़':'f',
+  };
+  const vowels = <String, String>{
+    'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au',
+    'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au',
+  };
+  final runes = input.toLowerCase().runes.map(String.fromCharCode).toList();
+  final out = StringBuffer();
+  for (int i=0; i<runes.length; i++) {
+    final ch=runes[i];
+    if (consonants.containsKey(ch)) {
+      out.write(consonants[ch]);
+      if (i+1<runes.length && runes[i+1]=='्') { i++; }
+      else if (i+1<runes.length && vowels.containsKey(runes[i+1]) && runes[i+1].codeUnitAt(0)>=0x093E) {
+        out.write(vowels[runes[++i]]);
+      } else if (i+1>=runes.length || runes[i+1]!='़') {
+        out.write('a');
+      }
+    } else if (vowels.containsKey(ch)) {
+      out.write(vowels[ch]);
+    } else if (ch=='ं' || ch=='ँ' || ch=='ः') {
+      out.write('n');
+    } else if (RegExp(r'[a-z0-9]').hasMatch(ch)) {
+      out.write(ch);
+    } else if (ch.trim().isEmpty) {
+      out.write(' ');
+    }
+  }
+  return out.toString();
+}
+
+String crossScriptPhotoMatchKey(String value) {
+  final roman = transliterateHindiToRoman(value);
+  // Remove vowels as a tolerant fallback for spellings such as Rahul/Raahul.
+  return roman.replaceAll(RegExp(r'[^a-z0-9]'), '')
+      .replaceAll(RegExp(r'[aeiou]'), '');
+}
+
