@@ -324,6 +324,12 @@ void main() {
     test('keeps independent front/back layers and legacy JSON fields', () {
       final original = CardDesign.fromJson({
         'legacyDesignFlag': 'keep-me',
+        'orgName': 'Example School',
+        'tagline': 'Learning for all',
+        'emergencyPhone': '1234567890',
+        'backRules': 'Carry your ID card',
+        'showName': true,
+        'showDob': false,
         'layers': [
           {
             'id': 'front-title',
@@ -360,6 +366,12 @@ void main() {
       expect(applied.templateIndex, 7);
       expect(applied.isHorizontal, isTrue);
       expect(applied.photoShape, 'circle');
+      expect(applied.orgName, 'Example School');
+      expect(applied.tagline, 'Learning for all');
+      expect(applied.emergencyPhone, '1234567890');
+      expect(applied.backRules, 'Carry your ID card');
+      expect(applied.showName, isTrue);
+      expect(applied.showDob, isFalse);
       expect(applied.layers.map((layer) => layer.id).toList(),
           ['front-title', 'back-rules']);
       expect(applied.layers.map((layer) => layer.isBack).toList(),
