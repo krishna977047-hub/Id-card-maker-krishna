@@ -1,6 +1,6 @@
 # CardNova PRO — Master Pending Work Checklist
 
-Last reviewed: 2026-12-01  
+Last reviewed: 2026-12-01 (safe-area CI checkpoint)  
 Target: Windows-first professional ID-card design studio. All work stays on `feature/pro-editor-hybrid-audit` until the release gates pass. Keep `main` untouched.
 
 Legend: [x] implemented in the feature branch; [~] implementation exists but still needs validation; [ ] pending.
@@ -39,7 +39,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [~] JSON round-trip preserves unknown fields for Student/CardLayer/CardDesign/SchoolProject; supported-feature engine adapter proof remains pending.
 - [x] Preserve unsupported/legacy fields; `Student`, `CardLayer`, `CardDesign` and `SchoolProject` retain unknown JSON properties through parse/serialize; nested model fields are preserved and canonical fields take precedence.
 - [~] Template application clones and retains all existing CardLayer objects (including front/back side flags and preserved JSON fields) while applying template defaults; visual and saved-project regression validation remains pending.
-- [ ] Save as new copy; never overwrite built-in templates accidentally.
+- [~] Save as New Design already clones the source into a separate custom template without overwriting the built-in; interactive save/reopen validation remains pending.
 - [~] Front/back layers are stored with independent `CardLayer.isBack` flags; live editor and PDF renderer filter layers by selected side, and legacy card preview/PDF have separate back-side rendering. Full UI side-switch/save/reopen and printed duplex alignment validation remain pending.
 - [ ] Template placeholders and student-data merge remain compatible.
 - [ ] Autosave/recovery and clear unsaved-change handling.
@@ -49,7 +49,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Single-card PNG export and bulk PNG ZIP export offer 150/300/450/600 DPI; Windows analyzer, release build, portable ZIP and both canvas-engine checks passed on run `46474486276`.
 - [x] Single-card PDF page dimensions and custom-sheet slot sizing use configured card width/height; CI passed on run `46475735641`.
 - [x] Front/back PDF page ordering and horizontal back-side slot mirroring are centralized in tested helpers; A4 and custom-sheet exporters use the same sequence/mapping logic. Regression tests cover paired page order, front-only output and mirrored row positions. Physical printer duplex registration and visual PDF alignment remain pending.
-- [~] Custom-sheet PDF exposes 0/1/2/3 mm bleed, page margins, cutting crop marks and an optional dashed safe-area guide with 3/5/8/10 mm inset. Code/CI validation pending; visual PDF and physical print alignment remain pending.
+- [~] Custom-sheet PDF exposes 0/1/2/3 mm bleed, page margins, cutting crop marks and an optional dashed safe-area guide with 3/5/8/10 mm inset. Safe-area code passed all three CI jobs in runs `46577817042` and `46577821788`; visual PDF and physical print alignment remain pending.
 - [ ] Multiple cards per sheet with margins, gutters and page setup.
 - [ ] SVG export only for content that can be represented faithfully as vectors.
 - [ ] Verify color, transparency, fonts, image quality and dimensions in exported files.
