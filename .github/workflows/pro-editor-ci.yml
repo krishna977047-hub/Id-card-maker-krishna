@@ -42,6 +42,9 @@ jobs:
             if ($remaining.Count -eq 0) { Remove-Item test -Force }
           }
 
+      - name: Run model JSON compatibility tests
+        run: flutter test --no-pub
+
       - name: Analyze application (errors and warnings remain blocking)
         # The existing app has legacy informational lints; keep those visible but do not
         # block the Windows compile. Real analyzer warnings and errors still fail the job.
