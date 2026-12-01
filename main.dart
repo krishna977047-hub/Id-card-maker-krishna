@@ -4521,7 +4521,7 @@ class PdfEngine {
         return pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
           children: List.generate(cols, (c) {
-            final idx = r * cols + (isBack ? (cols - 1 - c) : c);
+            final idx = duplexSheetCardIndex(r, c, cols, isBack: isBack);
             if (idx >= chunk.length) {
               return pw.SizedBox(width: slotW, height: slotH);
             }
