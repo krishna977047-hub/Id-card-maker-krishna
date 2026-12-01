@@ -14262,7 +14262,7 @@ String crossScriptPhotoMatchKey(String value) {
 String normalizeExcelHeader(String value) {
   final normalized = value.toLowerCase()
       .replaceAll(RegExp(r'[._/#()-]+'), ' ')
-      .replaceAll('\\t', ' ')
+      .replaceAll('\t', ' ')
       .trim();
   return normalized.split(RegExp(' +')).where((part) => part.isNotEmpty).join(' ');
 }
