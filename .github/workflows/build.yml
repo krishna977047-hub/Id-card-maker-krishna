@@ -130,12 +130,12 @@ jobs:
 
       - name: Generate Keystore and Configure Release Signing
         env:
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: \${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: \${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: \${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_BASE64: \${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEY_ALIAS" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+          if [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ] && { [ -n "$KEYSTORE_BASE64" ] || [ -n "$KEY_ALIAS" ]; }; then
             if [ -n "$KEYSTORE_BASE64" ]; then
               echo "$KEYSTORE_BASE64" | base64 --decode > android/app/cardnova-key.jks
             else
@@ -149,6 +149,36 @@ jobs:
                 -storepass "$KEYSTORE_PASSWORD" \
                 -keypass "$KEY_PASSWORD" \
                 -dname "CN=CardNova PRO, OU=SKG, O=Shree Krishna Graphics, L=Jabalpur, ST=MP, C=IN"
+            fi
+
+            # Confirm which private-key aliases are actually present in the
+            # existing keystore before spending time on a full Android build.
+            KEYSTORE_LIST="$(keytool -list -v \
+              -keystore android/app/cardnova-key.jks \
+              -storepass "$KEYSTORE_PASSWORD" 2>&1)" || {
+                echo "::error::Could not open Android keystore. Check KEYSTORE_PASSWORD and KEYSTORE_BASE64."
+                exit 1
+              }
+
+            PRIVATE_KEY_ALIASES="$(printf '%s\n' "$KEYSTORE_LIST" | awk -F': ' '
+              /^Alias name: / { current_alias = $2 }
+              /^Entry type: PrivateKeyEntry/ { print current_alias }
+            ')"
+
+            if [ -z "$PRIVATE_KEY_ALIASES" ]; then
+              echo "::error::The keystore contains no PrivateKeyEntry. Restore the original signing keystore; do not generate a replacement for an existing app."
+              exit 1
+            fi
+
+            if ! printf '%s\n' "$PRIVATE_KEY_ALIASES" | grep -Fqx -- "$KEY_ALIAS"; then
+              ALIAS_COUNT="$(printf '%s\n' "$PRIVATE_KEY_ALIASES" | awk 'NF { count++ } END { print count+0 }')"
+              if [ "$ALIAS_COUNT" -eq 1 ]; then
+                KEY_ALIAS="$(printf '%s\n' "$PRIVATE_KEY_ALIASES" | awk 'NF { print; exit }')"
+                echo "::notice::Configured KEY_ALIAS did not match. The keystore has exactly one private-key entry, so its existing alias will be used."
+              else
+                echo "::error::KEY_ALIAS does not match any private-key entry and the keystore has multiple entries. Set the KEY_ALIAS GitHub Secret to the exact alias in the original keystore."
+                exit 1
+              fi
             fi
 
             cat <<EOF > android/key.properties
@@ -227,11 +257,11 @@ jobs:
               with open(groovy_path, "w", encoding="utf-8") as f:
                   f.write(s)
               print("Patched build.gradle for release signing.")
-          PY
           else
-            echo "Warning: KEY_ALIAS / KEYSTORE_PASSWORD / KEY_PASSWORD secrets not found; using default signing."
+            echo "::error::Android Gradle file was not generated; cannot configure release signing."
+            exit 1
           fi
-
+          
       - name: Install Dependencies
         run: flutter pub get
 
