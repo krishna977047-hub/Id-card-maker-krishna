@@ -10149,19 +10149,14 @@ class _MainShellState extends State<MainShell> {
       final rLower = s.rollNo.trim().toLowerCase();
       if (rLower.isEmpty) continue;
       final rClean = _cleanKey(rLower);
-      final rNoZero = rLower.replaceFirst(RegExp(r'^0+'), '');
-
-      if (baseLower == rLower ||
-          baseAlphaNum == rClean ||
-          (rNoZero.isNotEmpty && baseDigits == rNoZero && baseAlphaNum.length <= rClean.length + 5)) {
+      if (photoFilenameMatchesRollNumber(
+        baseName: base,
+        rollNumber: rLower,
+        tokens: tokens,
+        cleanedBase: baseAlphaNum,
+        cleanedRoll: rClean,
+      )) {
         return s;
-      }
-      // Token match (e.g., "101_Aarav.jpg", "Roll-101.jpg")
-      for (final tok in tokens) {
-        final tokNoZero = tok.replaceFirst(RegExp(r'^0+'), '');
-        if (tok == rLower || (rNoZero.isNotEmpty && tokNoZero == rNoZero)) {
-          return s;
-        }
       }
     }
 
@@ -14267,3 +14262,34 @@ String crossScriptPhotoMatchKey(String value) {
       .replaceAll(RegExp(r'[aeiou]'), '');
 }
 
+
+
+/// Exact, leading-zero-tolerant roll-number matching for photo filenames.
+/// Numeric tokens are matched as whole tokens so roll 101 never matches 1101.
+bool photoFilenameMatchesRollNumber({
+  required String baseName,
+  required String rollNumber,
+  required List<String> tokens,
+  required String cleanedBase,
+  required String cleanedRoll,
+}) {
+  final roll = rollNumber.trim().toLowerCase();
+  if (roll.isEmpty) return false;
+  final rollWithoutZeros = roll.replaceFirst(RegExp(r'^0+'), '');
+  final baseLower = baseName.trim().toLowerCase();
+  final baseDigits = baseName
+      .replaceAll(RegExp(r'[^0-9]'), '')
+      .replaceFirst(RegExp(r'^0+'), '');
+  if (baseLower == roll || cleanedBase == cleanedRoll) return true;
+  if (rollWithoutZeros.isNotEmpty &&
+      baseDigits == rollWithoutZeros &&
+      cleanedBase.length <= cleanedRoll.length + 5) {
+    return true;
+  }
+  return tokens.any((token) {
+    final normalized = token.trim().toLowerCase();
+    final tokenWithoutZeros = normalized.replaceFirst(RegExp(r'^0+'), '');
+    return normalized == roll ||
+        (rollWithoutZeros.isNotEmpty && tokenWithoutZeros == rollWithoutZeros);
+  });
+}
