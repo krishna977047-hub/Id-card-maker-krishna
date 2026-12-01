@@ -27,6 +27,7 @@ jobs:
           flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=android
           cp ../pubspec.yaml pubspec.yaml
           cp ../main.dart lib/main.dart
+          rm -rf test
           if [ -f ../icon.png ]; then cp ../icon.png icon.png; fi
       - name: Install dependencies
         working-directory: app_build
@@ -61,6 +62,7 @@ jobs:
           flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=windows
           Copy-Item ../pubspec.yaml pubspec.yaml
           Copy-Item ../main.dart lib/main.dart
+          if (Test-Path test) { Remove-Item test -Recurse -Force }
           if (Test-Path ../icon.png) { Copy-Item ../icon.png icon.png }
       - name: Install dependencies
         working-directory: app_build
