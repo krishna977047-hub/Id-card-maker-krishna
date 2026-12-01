@@ -5,6 +5,43 @@ import 'package:flutter_test/flutter_test.dart';
 import '../main.dart';
 
 void main() {
+  group('Excel header mapping', () {
+    test('normalizes punctuation and repeated spaces in English headings', () {
+      expect(normalizeExcelHeader(' Student_Name '), 'student name');
+      expect(normalizeExcelHeader('Roll-No. / ID'), 'roll no id');
+    });
+
+    test('prefers exact Name heading over Father Name', () {
+      expect(findExcelHeaderColumn(
+        ['Father Name', 'Student Name', 'Name'], ['name'], -1,
+        exclude: ['father name', 'mother name', 'guardian name'],
+      ), 2);
+    });
+
+    test('matches common English heading variants', () {
+      expect(findExcelHeaderColumn(
+        ['Admission-No.', 'Full Name', 'Date_of_Birth', 'Phone Number'],
+        ['roll no', 'admission no', 'student id'], -1,
+      ), 0);
+      expect(findExcelHeaderColumn(
+        ['Admission-No.', 'Full Name', 'Date_of_Birth', 'Phone Number'],
+        ['student name', 'employee name', 'member name', 'name'], -1,
+      ), 1);
+      expect(findExcelHeaderColumn(
+        ['Admission-No.', 'Full Name', 'Date_of_Birth', 'Phone Number'],
+        ['date of birth', 'dob', 'birth date'], -1,
+      ), 2);
+      expect(findExcelHeaderColumn(
+        ['Admission-No.', 'Full Name', 'Date_of_Birth', 'Phone Number'],
+        ['mobile number', 'mobile no', 'phone number', 'contact number'], -1,
+      ), 3);
+    });
+
+    test('returns fallback when no heading matches', () {
+      expect(findExcelHeaderColumn(['Unrelated'], ['mobile', 'phone'], -1), -1);
+    });
+  });
+
   group('CardNova JSON compatibility', () {
     test('Student preserves unknown fields and lets edited fields win', () {
       final student = Student.fromJson({
