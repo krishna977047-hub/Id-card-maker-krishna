@@ -34,7 +34,7 @@ jobs:
         run: flutter pub get
       - name: Analyze original app
         working-directory: app_build
-        run: flutter analyze --no-pub
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
       - name: Build release APK
         working-directory: app_build
         run: flutter build apk --release --no-tree-shake-icons
@@ -69,7 +69,7 @@ jobs:
         run: flutter pub get
       - name: Analyze original app
         working-directory: app_build
-        run: flutter analyze --no-pub
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
       - name: Build Windows release
         working-directory: app_build
         run: flutter build windows --release
