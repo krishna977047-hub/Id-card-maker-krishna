@@ -12157,7 +12157,7 @@ class _MainShellState extends State<MainShell> {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: photoFile != null
-                    ? Image.file(photoFile, fit: BoxFit.cover)
+                    ? Image.file(photoFile, fit: BoxFit.cover, alignment: Alignment.center)
                     : const Icon(Icons.person, size: 54, color: Colors.white54),
               ),
               const SizedBox(height: 10),
@@ -12181,11 +12181,11 @@ class _MainShellState extends State<MainShell> {
                     SwitchListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Auto Face Area Zoom & Crop (3:4)',
+                      title: const Text('Auto Face Center & Crop (Card Ratio)',
                           style: TextStyle(
                               fontSize: 12, fontWeight: FontWeight.bold)),
                       subtitle: const Text(
-                          'Badi/full-body photo se sirf face + shoulders auto-set karega',
+                          'Face ko photo box ke centre mein rakhega aur hair ke liye natural margin chhodega',
                           style:
                               TextStyle(fontSize: 10, color: Colors.white70)),
                       value: _design.useAutoFaceCrop,
