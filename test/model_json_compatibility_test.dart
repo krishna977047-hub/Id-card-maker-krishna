@@ -68,6 +68,42 @@ void main() {
       );
     });
 
+    test('Front and back layers retain side assignment through project round-trip', () {
+      final project = SchoolProject.fromJson({
+        'id': 'duplex-project',
+        'name': 'Duplex Project',
+        'design': {
+          'layers': [
+            {
+              'id': 'front-title',
+              'type': 'text',
+              'text': 'FRONT',
+              'isBack': false,
+            },
+            {
+              'id': 'back-contact',
+              'type': 'text',
+              'text': 'BACK',
+              'isBack': true,
+            },
+          ],
+        },
+        'students': [],
+      });
+
+      final encoded = jsonEncode(project.toJson());
+      final decoded = SchoolProject.fromJson(
+        jsonDecode(encoded) as Map<String, dynamic>,
+      );
+      final layers = decoded.design.layers;
+
+      expect(layers, hasLength(2));
+      expect(layers.first.id, 'front-title');
+      expect(layers.first.isBack, isFalse);
+      expect(layers.last.id, 'back-contact');
+      expect(layers.last.isBack, isTrue);
+    });
+
     test('SchoolProject preserves unknown fields through nested round-trip', () {
       final project = SchoolProject.fromJson({
         'id': 'project-1',
