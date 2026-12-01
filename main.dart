@@ -1513,8 +1513,10 @@ class CardDesign {
         showCustomField2: showCustomField2,
         customField1Label: customField1Label,
         customField2Label: customField2Label,
-        overlayPhotoOffsetX: overlayPhotoOffsetX,
-        overlayPhotoOffsetY: overlayPhotoOffsetY,
+        // A newly selected template starts with its photo frame centered.
+        // Users can still reposition it afterwards in the editor.
+        overlayPhotoOffsetX: 0.0,
+        overlayPhotoOffsetY: 0.0,
         overlayPhotoScale: overlayPhotoScale,
         overlayTextOffsetX: overlayTextOffsetX,
         overlayTextOffsetY: overlayTextOffsetY,
@@ -4500,7 +4502,7 @@ class LiveIdCardView extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(rad > 2 ? rad - 2 : 1),
           child: photoFile != null
-              ? Image.file(photoFile, fit: BoxFit.cover, alignment: Alignment.topCenter)
+              ? Image.file(photoFile, fit: BoxFit.cover, alignment: Alignment.center)
               : Container(
                   color: Colors.grey.shade200,
                   child: Icon(Icons.person,
@@ -9126,6 +9128,10 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _scanPaperImage(ImageSource source) async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+      _toast('Paper OCR is currently available on Android/iOS only. On Windows, import the Excel file instead.');
+      return;
+    }
     final XFile? file = await _picker.pickImage(
       source: source,
       imageQuality: 96,
@@ -9612,87 +9618,402 @@ class _MainShellState extends State<MainShell> {
         .pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
     final filePath = res?.files.single.path;
     if (filePath == null) return;
+
     try {
-      final bytes = File(filePath).readAsBytesSync();
+      final bytes = await File(filePath).readAsBytes();
       final excel = xl.Excel.decodeBytes(bytes);
+      if (excel.tables.isEmpty) {
+        _toast('Excel file mein koi worksheet nahi mili.');
+        return;
+      }
+
       final sheet = excel.tables.values.first;
-      final imported = <Student>[];
-      // Smart Header Detection: works even if Blood Group column is missing or columns are reordered!
-      int iRoll = 0, iName = 1, iClass = 2, iFather = 3, iDob = 4, iMob = 5, iBlood = 6, iAddr = 7, iPin = 8, iBack = -1;
-      if (sheet.rows.isNotEmpty) {
-        final headerRow = sheet.rows.first;
-        final headers = List.generate(headerRow.length, (c) => _readExcelCell(headerRow[c]).toLowerCase().trim());
-        int findCol(List<String> keys, int fallback,
-            {List<String> exclude = const []}) {
-          // Prefer exact heading matches first so "Name" never accidentally
-          // binds to an earlier "Father Name" column.
-          for (final k in keys) {
-            for (int c = 0; c < headers.length; c++) {
-              if (headers[c] == k) return c;
+      if (sheet.rows.isEmpty) {
+        _toast('Excel worksheet khaali hai.');
+        return;
+      }
+
+      final rows = sheet.rows;
+      String normalizeHeader(String value) => value
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9\u0900-\u097f]+'), ' ')
+          .trim()
+          .replaceAll(RegExp(r'\s+'), ' ');
+
+      String columnLetter(int index) {
+        var n = index + 1;
+        var label = '';
+        while (n > 0) {
+          n--;
+          label = String.fromCharCode(65 + (n % 26)) + label;
+          n ~/= 26;
+        }
+        return label;
+      }
+
+      final headerValues =
+          rows.first.map((cell) => _readExcelCell(cell).trim()).toList();
+      final normalizedHeaders =
+          headerValues.map(normalizeHeader).toList();
+
+      // Exact headings are preferred. Every Excel column can map to one field only.
+      final aliases = <String, List<String>>{
+        'rollNo': [
+          'roll no', 'roll number', 'roll', 'admission no',
+          'admission number', 'student id', 'enrollment no',
+          'enrollment number', 'registration no', 'registration number',
+          'reg no', 'sr no', 's no', 'serial no', 'क्रमांक',
+          'अनुक्रमांक', 'रोल नंबर', 'रोल क्रमांक', 'प्रवेश क्रमांक'
+        ],
+        'name': [
+          'student name', 'student full name', 'name of student',
+          'full name', 'candidate name', 'employee name',
+          'name', 'छात्र का नाम', 'विद्यार्थी का नाम',
+          'छात्र नाम', 'विद्यार्थी नाम', 'नाम'
+        ],
+        'className': [
+          'class', 'class name', 'grade', 'standard', 'std',
+          'course', 'कक्षा', 'वर्ग', 'कोर्स'
+        ],
+        'fatherName': [
+          'father name', 'father s name', 'father',
+          'father full name', 'पिता का नाम', 'पिताजी का नाम'
+        ],
+        'dob': [
+          'date of birth', 'birth date', 'birthdate', 'dob',
+          'जन्म तिथि', 'जन्मतिथि', 'जन्म दिनांक'
+        ],
+        'mobile': [
+          'mobile number', 'mobile no', 'mobile', 'phone number',
+          'phone no', 'phone', 'contact number', 'contact no',
+          'whatsapp number', 'मोबाइल नंबर', 'मोबाइल', 'फोन नंबर',
+          'दूरभाष', 'संपर्क नंबर'
+        ],
+        'bloodGroup': [
+          'blood group', 'blood', 'bg', 'b g', 'रक्त समूह',
+          'रक्त ग्रुप', 'ब्लड ग्रुप'
+        ],
+        'address': [
+          'residential address', 'home address', 'permanent address',
+          'address', 'addr', 'village', 'location', 'पता',
+          'निवास', 'गांव', 'ग्राम', 'शहर'
+        ],
+        'pinCode': [
+          'pin code', 'pincode', 'postal code', 'zip code',
+          'zip', 'पिन कोड', 'पिनकोड', 'डाक कोड'
+        ],
+        'customBackText': [
+          'back instructions', 'instructions', 'rules', 'remarks',
+          'notes', 'नोट', 'टिप्पणी', 'निर्देश'
+        ],
+      };
+
+      int findHeaderColumn(List<String> keys, Set<int> claimed) {
+        for (final key in keys) {
+          for (var i = 0; i < normalizedHeaders.length; i++) {
+            if (!claimed.contains(i) && normalizedHeaders[i] == key) {
+              return i;
             }
           }
-          for (final k in keys) {
-            for (int c = 0; c < headers.length; c++) {
-              final h = headers[c];
-              if (h.contains(k) && !exclude.any((x) => h.contains(x))) {
-                return c;
+        }
+        // Only multi-character phrase aliases are used for fuzzy extensions.
+        for (final key in keys.where((k) => k.length >= 6)) {
+          for (var i = 0; i < normalizedHeaders.length; i++) {
+            final header = normalizedHeaders[i];
+            final clearExtension = header.startsWith('$key ') ||
+                header.endsWith(' $key') ||
+                header.contains(' $key ');
+            if (!claimed.contains(i) &&
+                clearExtension &&
+                !(key == 'address' && header.contains('email'))) {
+              if (key != 'name' ||
+                  !RegExp(r'\b(father|mother|guardian|parent)\b')
+                      .hasMatch(header)) {
+                return i;
               }
             }
           }
-          return fallback;
         }
-        final hasHeader = headers.any((h) =>
-            _hasAnyHeader(h, ['name','roll','id','नाम','विद्यार्थी','छात्र','अनुक्रमांक','रोल','क्रमांक']));
-        if (hasHeader) {
-          iName = findCol(['student name', 'employee name', 'member name', 'name', 'नाम','विद्यार्थी','छात्र का नाम','कर्मचारी का नाम'], 0, exclude: ['father name', 'mother name', 'guardian name', 'parent name']);
-          iRoll = findCol(['roll no', 'roll number', 'admission no', 'student id', 'enrollment no', 'registration no', 'sr no', 's.no', 'roll', 'id', 'enroll', 'reg', 'pass', 'mem', 'sr','रोल','अनुक्रमांक','क्रमांक','प्रवेश क्रमांक','आईडी'], -1);
-          if (iRoll == iName) iRoll = -1;
-          iClass = findCol(['class', 'class name', 'section', 'course', 'batch', 'desig', 'post', 'role', 'purpose','कक्षा','वर्ग','कोर्स','पद','अनुभाग'], -1);
-          iFather = findCol(['father name', 'father', 'parent name', 'parent', 'guardian name', 'guardian','पिता का नाम','पिता','पिताजी','अभिभावक','माता','विभाग'], -1);
-          iDob = findCol(['date of birth', 'dob', 'birth date', 'birth', 'joining', 'valid', 'date','जन्म','जन्मतिथि','जन्म दिनांक','दिनांक','तिथि'], -1);
-          iMob = findCol(['mobile number', 'mobile no', 'phone number', 'contact number', 'mobile', 'phone', 'contact', 'whatsapp', 'cell','मोबाइल','फोन','संपर्क','दूरभाष'], -1);
-          iBlood = findCol(['blood', 'b.g', 'bg','रक्त','ब्लड ग्रुप'], -1);
-          iAddr = findCol(['residential address', 'home address', 'address', 'addr', 'city', 'location', 'village', 'colony','पता','निवास','गांव','ग्राम','शहर'], -1);
-          iPin = findCol(['pin', 'zip', 'postal','पिन','पिनकोड','डाक कोड'], -1);
-          iBack = findCol(['back', 'rule', 'note', 'instruction','नोट','टिप्पणी','निर्देश'], -1);
+        return -1;
+      }
+
+      final autoMapping = <String, int>{};
+      final claimedColumns = <int>{};
+      for (final entry in aliases.entries) {
+        final column = findHeaderColumn(entry.value, claimedColumns);
+        autoMapping[entry.key] = column;
+        if (column >= 0) claimedColumns.add(column);
+      }
+
+      // No recognized heading: use the legacy order but include row 1 as data.
+      // The review screen lets the user change every assignment before import.
+      final hasHeader = autoMapping.values.any((index) => index >= 0);
+      final selectedColumns = <String, int>{};
+      if (hasHeader) {
+        selectedColumns.addAll(autoMapping);
+      } else {
+        const legacyOrder = [
+          'rollNo', 'name', 'className', 'fatherName', 'dob',
+          'mobile', 'bloodGroup', 'address', 'pinCode', 'customBackText'
+        ];
+        for (var i = 0; i < legacyOrder.length; i++) {
+          selectedColumns[legacyOrder[i]] = i < rows.first.length ? i : -1;
         }
       }
 
-      for (int i = 1; i < sheet.rows.length; i++) {
-        final r = sheet.rows[i];
-        String val(int idx) => (idx >= 0 && idx < r.length) ? _readExcelCell(r[idx]) : '';
-        if (val(iRoll).isEmpty && val(iName).isEmpty) continue;
-        String rawBlood = val(iBlood);
-        String rawAddr = val(iAddr);
-        // Auto-rescue if a long address was accidentally placed in the Blood Group column!
-        if (rawBlood.length > 6 && rawAddr.isEmpty) {
-          rawAddr = rawBlood;
-          rawBlood = '';
+      final fieldLabels = <String, String>{
+        'rollNo': 'Roll Number',
+        'name': 'Student Name',
+        'className': 'Class',
+        'fatherName': "Father's Name",
+        'dob': 'Date of Birth',
+        'mobile': 'Mobile Number',
+        'bloodGroup': 'Blood Group',
+        'address': 'Address',
+        'pinCode': 'PIN Code',
+        'customBackText': 'Back / Notes',
+      };
+
+      final columnLabels = List.generate(rows.first.length, (index) {
+        final letter = columnLetter(index);
+        if (hasHeader &&
+            index < headerValues.length &&
+            headerValues[index].isNotEmpty) {
+          return '$letter · ' + headerValues[index];
         }
-        imported.add(Student(
-          id: '${DateTime.now().millisecondsSinceEpoch}_$i',
-          rollNo: val(iRoll).isEmpty ? '$i' : val(iRoll),
-          // Preserve Excel name exactly as entered; no automatic script conversion.
-          name: val(iName),
-          // Keep class/course values exactly as supplied in Excel (often English codes).
-          className: val(iClass),
-          fatherName: val(iFather),
-          dob: val(iDob),
-          mobile: val(iMob),
-          bloodGroup: rawBlood,
-          address: rawAddr,
-          pinCode: val(iPin),
-          customBackText: val(iBack),
-        ));
+        return '$letter · Column $letter';
+      });
+
+      List<Student> buildPreview(
+        Map<String, int> mapping, {
+        bool createFinalIds = false,
+      }) {
+        final output = <Student>[];
+        final firstDataRow = hasHeader ? 1 : 0;
+        for (var rowIndex = firstDataRow; rowIndex < rows.length; rowIndex++) {
+          final row = rows[rowIndex];
+          String value(String field) {
+            final column = mapping[field] ?? -1;
+            if (column < 0 || column >= row.length) return '';
+            return _readExcelCell(row[column]).trim();
+          }
+
+          final rollNo = value('rollNo');
+          final name = value('name');
+          final className = value('className');
+          final fatherName = value('fatherName');
+          final dob = value('dob');
+          final mobile = value('mobile');
+          final bloodGroup = value('bloodGroup');
+          final address = value('address');
+          final pinCode = value('pinCode');
+          final backText = value('customBackText');
+
+          if ([rollNo, name, className, fatherName, dob, mobile,
+                bloodGroup, address, pinCode, backText]
+              .every((v) => v.isEmpty)) {
+            continue;
+          }
+
+          output.add(Student(
+            id: createFinalIds
+                ? DateTime.now().microsecondsSinceEpoch.toString() + '_$rowIndex'
+                : 'preview_$rowIndex',
+            rollNo: rollNo,
+            name: name,
+            className: className,
+            fatherName: fatherName,
+            dob: dob,
+            mobile: mobile,
+            bloodGroup: bloodGroup,
+            address: address,
+            pinCode: pinCode,
+            customBackText: backText,
+          ));
+        }
+        return output;
       }
-      if (imported.isNotEmpty) {
-        setState(() {
-          _students = imported;
-          _selectedIdx = 0;
-        });
-        _saveData();
-        _toast('${imported.length} Students Excel se Import ho gaye!');
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              final previewRows =
+                  buildPreview(selectedColumns).take(5).toList();
+              final usedColumns = selectedColumns.values
+                  .where((index) => index >= 0)
+                  .toSet();
+              final unmappedColumns = columnLabels
+                  .asMap()
+                  .entries
+                  .where((entry) => !usedColumns.contains(entry.key))
+                  .map((entry) => entry.value)
+                  .toList();
+              final width = (MediaQuery.of(dialogContext).size.width * 0.9)
+                  .clamp(300.0, 900.0)
+                  .toDouble();
+
+              return AlertDialog(
+                title: const Text('Review Excel Column Mapping'),
+                content: SizedBox(
+                  width: width,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          hasHeader
+                              ? 'Detected headings ko check karein. Har Excel column sirf ek field se map hoga.'
+                              : 'Clear headings nahi mile. Default column order select kiya hai; import se pehle mapping zaroor check karein.',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: fieldLabels.entries.map((entry) {
+                            final field = entry.key;
+                            return SizedBox(
+                              width: width < 520 ? width - 20 : 250,
+                              child: DropdownButtonFormField<int>(
+                                value: selectedColumns[field] ?? -1,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: entry.value,
+                                  border: const OutlineInputBorder(),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 8),
+                                ),
+                                items: [
+                                  const DropdownMenuItem<int>(
+                                    value: -1,
+                                    child: Text('Not mapped'),
+                                  ),
+                                  ...columnLabels.asMap().entries.map((col) {
+                                    return DropdownMenuItem<int>(
+                                      value: col.key,
+                                      child: Text(
+                                        col.value,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  }),
+                                ],
+                                onChanged: (value) {
+                                  setDialogState(() {
+                                    final selected = value ?? -1;
+                                    if (selected >= 0) {
+                                      for (final otherField
+                                          in selectedColumns.keys.toList()) {
+                                        if (otherField != field &&
+                                            selectedColumns[otherField] ==
+                                                selected) {
+                                          selectedColumns[otherField] = -1;
+                                        }
+                                      }
+                                    }
+                                    selectedColumns[field] = selected;
+                                  });
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Preview (first 5 non-empty records)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        if (previewRows.isEmpty)
+                          const Text(
+                            'Abhi koi usable row nahi mili. Name ya Roll Number column ko sahi map karein.',
+                            style: TextStyle(color: Colors.orangeAccent),
+                          )
+                        else
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: DataTable(
+                              columnSpacing: 14,
+                              columns: const [
+                                DataColumn(label: Text('Name')),
+                                DataColumn(label: Text('Roll')),
+                                DataColumn(label: Text('Class')),
+                                DataColumn(label: Text('DOB')),
+                                DataColumn(label: Text('Mobile')),
+                                DataColumn(label: Text('Address')),
+                              ],
+                              rows: previewRows.map((student) {
+                                return DataRow(cells: [
+                                  DataCell(Text(student.name)),
+                                  DataCell(Text(student.rollNo)),
+                                  DataCell(Text(student.className)),
+                                  DataCell(Text(student.dob)),
+                                  DataCell(Text(student.mobile)),
+                                  DataCell(SizedBox(
+                                    width: 150,
+                                    child: Text(
+                                      student.address,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  )),
+                                ]);
+                              }).toList(),
+                            ),
+                          ),
+                        const SizedBox(height: 8),
+                        Text(
+                          unmappedColumns.isEmpty
+                              ? 'All Excel columns are mapped.'
+                              : 'Unmapped columns (not imported): ' + unmappedColumns.join(', '),
+                          style: const TextStyle(
+                              fontSize: 11, color: Colors.white70),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Missing fields blank rahenge. Excel ka English/Hindi text jaisa hai waisa hi preserve hoga.',
+                          style: TextStyle(fontSize: 11, color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: previewRows.isEmpty
+                        ? null
+                        : () => Navigator.pop(dialogContext, true),
+                    icon: const Icon(Icons.file_download_done),
+                    label: const Text('Import Records'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      if (confirmed != true) return;
+      final imported = buildPreview(selectedColumns, createFinalIds: true);
+      if (imported.isEmpty) {
+        _toast('Mapping ke baad koi student record nahi mila.');
+        return;
       }
+
+      setState(() {
+        _students = imported;
+        _selectedIdx = 0;
+      });
+      _saveData();
+      _toast(imported.length.toString() + ' Students Excel se Import ho gaye!');
     } catch (e) {
       _toast('Excel Error: $e');
     }
