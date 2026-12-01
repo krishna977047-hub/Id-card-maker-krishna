@@ -9651,10 +9651,9 @@ class _MainShellState extends State<MainShell> {
         return label;
       }
 
-      final headerValues =
-          rows.first.map((cell) => _readExcelCell(cell).trim()).toList();
-      final normalizedHeaders =
-          headerValues.map(normalizeHeader).toList();
+      List<String> headerValues = [];
+      var normalizedHeaders = <String>[];
+      var headerRowIndex = -1;
 
       // Exact headings are preferred. Every Excel column can map to one field only.
       final aliases = <String, List<String>>{
@@ -9672,8 +9671,8 @@ class _MainShellState extends State<MainShell> {
           'छात्र नाम', 'विद्यार्थी नाम', 'नाम'
         ],
         'className': [
-          'class', 'class name', 'grade', 'standard', 'std',
-          'course', 'कक्षा', 'वर्ग', 'कोर्स'
+          'class', 'class name', 'student class', 'grade',
+          'standard', 'std', 'course', 'कक्षा', 'वर्ग', 'कोर्स'
         ],
         'fatherName': [
           'father name', 'father s name', 'father',
@@ -9737,17 +9736,57 @@ class _MainShellState extends State<MainShell> {
         return -1;
       }
 
-      final autoMapping = <String, int>{};
-      final claimedColumns = <int>{};
-      for (final entry in aliases.entries) {
-        final column = findHeaderColumn(entry.value, claimedColumns);
-        autoMapping[entry.key] = column;
-        if (column >= 0) claimedColumns.add(column);
+      Map<String, int> mapHeaderRow(List<String> values) {
+        normalizedHeaders = values.map(normalizeHeader).toList();
+        final mapping = <String, int>{};
+        final claimed = <int>{};
+        for (final entry in aliases.entries) {
+          final column = findHeaderColumn(entry.value, claimed);
+          mapping[entry.key] = column;
+          if (column >= 0) claimed.add(column);
+        }
+        return mapping;
+      }
+
+      var bestHeaderScore = 0;
+      var autoMapping = <String, int>{
+        for (final field in aliases.keys) field: -1,
+      };
+      // Many school spreadsheets have a school/title row above the actual
+      // column headings. Scan the first ten rows for the strongest heading row.
+      final scanRows = math.min(rows.length, 10);
+      for (var candidateIndex = 0;
+          candidateIndex < scanRows;
+          candidateIndex++) {
+        final candidateValues = rows[candidateIndex]
+            .map((cell) => _readExcelCell(cell).trim())
+            .toList();
+        final candidateMapping = mapHeaderRow(candidateValues);
+        final score =
+            candidateMapping.values.where((column) => column >= 0).length;
+        if (score > bestHeaderScore) {
+          bestHeaderScore = score;
+          headerRowIndex = candidateIndex;
+          headerValues = candidateValues;
+          autoMapping = candidateMapping;
+        }
+      }
+
+      // Require at least two recognized headings, except a one-column sheet.
+      final hasHeader = bestHeaderScore >= 2 ||
+          (bestHeaderScore == 1 && headerValues.length == 1);
+      if (!hasHeader) {
+        headerRowIndex = -1;
+        headerValues = rows.first
+            .map((cell) => _readExcelCell(cell).trim())
+            .toList();
+        autoMapping = <String, int>{
+          for (final field in aliases.keys) field: -1,
+        };
       }
 
       // No recognized heading: use the legacy order but include row 1 as data.
       // The review screen lets the user change every assignment before import.
-      final hasHeader = autoMapping.values.any((index) => index >= 0);
       final selectedColumns = <String, int>{};
       if (hasHeader) {
         selectedColumns.addAll(autoMapping);
@@ -9789,7 +9828,7 @@ class _MainShellState extends State<MainShell> {
         bool createFinalIds = false,
       }) {
         final output = <Student>[];
-        final firstDataRow = hasHeader ? 1 : 0;
+        final firstDataRow = hasHeader ? headerRowIndex + 1 : 0;
         for (var rowIndex = firstDataRow; rowIndex < rows.length; rowIndex++) {
           final row = rows[rowIndex];
           String value(String field) {
