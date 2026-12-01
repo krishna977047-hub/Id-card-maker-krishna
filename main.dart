@@ -14261,7 +14261,7 @@ String crossScriptPhotoMatchKey(String value) {
 /// Normalizes common Excel heading separators without changing cell data.
 String normalizeExcelHeader(String value) {
   return value.toLowerCase().trim()
-      .replaceAll(RegExp(r'[\\s._\\-/#()]+'), ' ')
+      .replaceAll(RegExp(r'[\\s._/()#-]+'), ' ')
       .replaceAll(RegExp(r'\\s+'), ' ')
       .trim();
 }
