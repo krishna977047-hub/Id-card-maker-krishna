@@ -169,6 +169,26 @@ void main() {
   });
 
 
+  group('Manual photo assignment protection', () {
+    test('does not auto-match over an existing photo', () {
+      expect(photoStudentCanReceiveAutoMatch(
+        hasExistingPhoto: true, alreadyUsed: false,
+      ), isFalse);
+    });
+
+    test('allows a student with no existing photo', () {
+      expect(photoStudentCanReceiveAutoMatch(
+        hasExistingPhoto: false, alreadyUsed: false,
+      ), isTrue);
+    });
+
+    test('does not reuse a student already matched in this batch', () {
+      expect(photoStudentCanReceiveAutoMatch(
+        hasExistingPhoto: false, alreadyUsed: true,
+      ), isFalse);
+    });
+  });
+
   group('Ambiguous photo match candidate handling', () {
     test('does not select the first of multiple duplicate candidates', () {
       expect(uniquePhotoMatchCandidate(['student-a', 'student-b']), isNull);
