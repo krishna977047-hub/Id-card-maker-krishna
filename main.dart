@@ -5801,7 +5801,6 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   final Set<String> selectedIds = <String>{};
   final List<CardLayer> _clipboardLayers = <CardLayer>[];
   int _pasteCascade = 0;
-  int _textTokenInsertVersion = 0;
   bool showBack = false;
   bool showGrid = true;
   bool snapToGrid = false;
