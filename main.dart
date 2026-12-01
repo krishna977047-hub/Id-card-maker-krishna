@@ -3451,7 +3451,7 @@ class PdfEngine {
   }
 
 
-  static List<pw.Widget> _buildPdfLayers(CardDesign d, bool isBack, double cardW, double cardH, pw.Font? customFont) {
+  static List<pw.Widget> _buildPdfLayers(CardDesign d, Student student, bool isBack, double cardW, double cardH, pw.Font? customFont) {
     final double baseW = d.isHorizontal ? 344.0 : 216.0;
     final double baseH = d.isHorizontal ? 216.0 : 344.0;
     final double sx = cardW / baseW;
@@ -3461,7 +3461,8 @@ class PdfEngine {
     for (final l in d.layers.where((e) => e.isBack == isBack)) {
       pw.Widget child;
       if (l.type == 'text') {
-        final pdfLines = l.text.split('\\n');
+        final resolvedText = resolveCardLayerPlaceholders(l.text, student, d);
+        final pdfLines = resolvedText.split('\\n');
         final longestLine = pdfLines.fold<int>(0, (m, line) => line.length > m ? line.length : m);
         final estimatedTextWidth = longestLine * l.fontSize * 0.55 + math.max(0, longestLine - 1) * l.letterSpacing;
         final estimatedTextHeight = pdfLines.length * l.fontSize * l.lineSpacing * 1.2;
@@ -3480,7 +3481,7 @@ class PdfEngine {
                   ? pw.Alignment.centerRight
                   : pw.Alignment.centerLeft),
           child: pw.Text(
-            l.text,
+            resolvedText,
             textAlign: l.textAlign == 'center'
                 ? pw.TextAlign.center
                 : (l.textAlign == 'right' ? pw.TextAlign.right : pw.TextAlign.left),
@@ -3760,7 +3761,7 @@ class PdfEngine {
                 ),
               ],
             ),
-            ..._buildPdfLayers(d, true, w, h, customPdfFont),
+            ..._buildPdfLayers(d, s, true, w, h, customPdfFont),
             if (isProof)
               pw.Positioned.fill(
                 child: pw.Center(
@@ -4238,7 +4239,7 @@ class PdfEngine {
                 ),
               ),
             ),
-          ..._buildPdfLayers(d, false, w, h, customPdfFont),
+          ..._buildPdfLayers(d, s, false, w, h, customPdfFont),
           if (isProof)
             pw.Positioned.fill(
               child: pw.Center(
@@ -4577,6 +4578,29 @@ class PdfEngine {
 // ZERO WHITE BORDER LINE, ZERO ADDRESS CUT, CRISP LOGO & BOLD PRINCIPAL SIGN!
 // ============================================================================
 
+String resolveCardLayerPlaceholders(String template, Student student, CardDesign design) {
+  final values = <String, String>{
+    'student.id': student.id, 'student.name': student.name,
+    'student.rollNo': student.rollNo, 'student.roll': student.rollNo,
+    'student.className': student.className, 'student.class': student.className,
+    'student.fatherName': student.fatherName, 'student.dob': student.dob,
+    'student.mobile': student.mobile, 'student.phone': student.mobile,
+    'student.bloodGroup': student.bloodGroup, 'student.address': student.address,
+    'student.pinCode': student.pinCode, 'student.customBackText': student.customBackText,
+    'student.customField1': student.customField1, 'student.customField2': student.customField2,
+    'school.name': design.orgName, 'school.tagline': design.tagline,
+    'school.address': design.orgAddress, 'school.phone': design.emergencyPhone,
+    'school.session': design.sessionText, 'school.backRules': design.backRules,
+    'school.signLabel': design.signLabel,
+    'school.customField1Label': design.customField1Label,
+    'school.customField2Label': design.customField2Label,
+  };
+  return template.replaceAllMapped(
+    RegExp(r'\{\{([a-zA-Z0-9_.]+)\}\}'),
+    (match) => values[match.group(1)] ?? match.group(0)!,
+  );
+}
+
 class LiveIdCardView extends StatelessWidget {
   final Student student;
   final CardDesign design;
@@ -4643,7 +4667,7 @@ class LiveIdCardView extends StatelessWidget {
             ? Alignment.center
             : (l.textAlign == 'right' ? Alignment.centerRight : Alignment.centerLeft);
         final textWidget = Text(
-          l.text,
+          resolveCardLayerPlaceholders(l.text, student, design),
           textAlign: l.textAlign == 'center'
               ? TextAlign.center
               : (l.textAlign == 'right' ? TextAlign.right : TextAlign.left),
