@@ -10142,7 +10142,10 @@ class _MainShellState extends State<MainShell> {
 
     // A duplicated roll number is not enough to choose a student safely.
     final rollMatches = _students.where((s) {
-      if (usedStudentIds.contains(s.id)) return false;
+      if (!photoStudentCanReceiveAutoMatch(
+        hasExistingPhoto: _validFile(s.photoPath) != null,
+        alreadyUsed: usedStudentIds.contains(s.id),
+      )) return false;
       final rLower = s.rollNo.trim().toLowerCase();
       if (rLower.isEmpty) return false;
       return photoFilenameMatchesRollNumber(
@@ -10158,7 +10161,10 @@ class _MainShellState extends State<MainShell> {
 
     // A full-name match is accepted only when it identifies one student.
     final nameMatches = _students.where((s) {
-      if (usedStudentIds.contains(s.id)) return false;
+      if (!photoStudentCanReceiveAutoMatch(
+        hasExistingPhoto: _validFile(s.photoPath) != null,
+        alreadyUsed: usedStudentIds.contains(s.id),
+      )) return false;
       final nClean = _cleanKey(s.name);
       final nCrossScript = _crossScriptPhotoKey(s.name);
       if (nClean.isEmpty) return false;
@@ -10175,7 +10181,10 @@ class _MainShellState extends State<MainShell> {
 
     // First-name fallback is also safe only when the candidate is unique.
     final firstNameMatches = _students.where((s) {
-      if (usedStudentIds.contains(s.id)) return false;
+      if (!photoStudentCanReceiveAutoMatch(
+        hasExistingPhoto: _validFile(s.photoPath) != null,
+        alreadyUsed: usedStudentIds.contains(s.id),
+      )) return false;
       final name = s.name.trim().toLowerCase();
       if (name.isEmpty) return false;
       final firstWord = name.split(RegExp(r'\s+')).first;
@@ -14294,5 +14303,16 @@ bool photoFilenameMatchesRollNumber({
 /// Returns a candidate only when matching evidence identifies exactly one item.
 T? uniquePhotoMatchCandidate<T>(List<T> candidates) {
   return candidates.length == 1 ? candidates.single : null;
+}
+
+
+
+/// Existing valid photos are treated as deliberate assignments and are not
+/// replaced by automatic filename matching.
+bool photoStudentCanReceiveAutoMatch({
+  required bool hasExistingPhoto,
+  required bool alreadyUsed,
+}) {
+  return !hasExistingPhoto && !alreadyUsed;
 }
 
