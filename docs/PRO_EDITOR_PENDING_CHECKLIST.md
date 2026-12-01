@@ -1,6 +1,6 @@
 # CardNova PRO — Master Pending Work Checklist
 
-Last reviewed: 2026-12-01 (student/school placeholder CI checkpoint)  
+Last reviewed: 2026-12-01 (dynamic placeholder token-chip CI checkpoint)  
 Target: Windows-first professional ID-card design studio. All work stays on `feature/pro-editor-hybrid-audit` until the release gates pass. Keep `main` untouched.
 
 Legend: [x] implemented in the feature branch; [~] implementation exists but still needs validation; [ ] pending.
@@ -126,4 +126,6 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - Regression tests cover populated values, aliases, ordinary text and unknown tokens.
 - Run `46608251259` on commit `93c015c6949ce636ca80777ceba32a4896e0f525`: Windows editor compatibility and both canvas-engine spikes passed.
 - Run `46608281666` on commit `4493490987e3b8daad6f49c3420ed19a6f91958d`: all three jobs passed, including placeholder regression tests.
-- Remaining: Windows GUI visual check, editing/inserting placeholder tokens in the editor UI, and saved-project reopen validation.
+- Added copyable dynamic-field ActionChips below the text editor; tapping copies a `{{token}}` to the clipboard for pasting into the text field. Includes student name, roll, class, father name, DOB, mobile, address and school name/tagline/phone/session.
+- Run `46610844793` on commit `6578539190101ee6ce6cb9c7c93879894fc0c2ee`: all three jobs passed (Windows editor compatibility and both canvas-engine spikes). The preceding token-chip attempt (`46610799086`) failed due to malformed newline formatting; corrected in `6578539` and verified green.
+- Remaining: Windows GUI visual check, confirm clipboard paste interaction, and saved-project reopen validation.
