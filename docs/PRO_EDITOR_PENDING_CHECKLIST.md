@@ -36,11 +36,11 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [x] Layer visibility and lock toggles; custom layer names with rename dialog; single/multi-selection Forward/Backward and To Front/To Back ordering. CI passed on run `46470902411`; interactive Windows GUI validation remains pending.
 
 ## 3. Document and template integration
-- [ ] Engine adapter proof: lossless CardDesign/CardLayer round-trip for supported features.
+- [~] JSON round-trip preserves unknown fields for Student/CardLayer/CardDesign/SchoolProject; supported-feature engine adapter proof remains pending.
 - [x] Preserve unsupported/legacy fields; `Student`, `CardLayer`, `CardDesign` and `SchoolProject` retain unknown JSON properties through parse/serialize; nested model fields are preserved and canonical fields take precedence.
-- [ ] Open existing templates and saved designs without visual or data changes.
+- [~] Template application clones and retains all existing CardLayer objects (including front/back side flags and preserved JSON fields) while applying template defaults; visual and saved-project regression validation remains pending.
 - [ ] Save as new copy; never overwrite built-in templates accidentally.
-- [ ] Front/back editing with independent layer state and reliable side switching.
+- [~] Front/back layers are stored with independent `CardLayer.isBack` flags; live editor and PDF renderer filter layers by selected side, and legacy card preview/PDF have separate back-side rendering. Full UI side-switch/save/reopen and printed duplex alignment validation remain pending.
 - [ ] Template placeholders and student-data merge remain compatible.
 - [ ] Autosave/recovery and clear unsaved-change handling.
 - [ ] Keep current editor as fallback until new editor parity is proven.
@@ -83,6 +83,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Run `46571496633` on checklist commit `28f56c64439af0fdf1072012338db2d4aa6b901e`: all three jobs passed.
 - Runs `46570698608` and `46570709463` on the JSON round-trip regression batch: all three jobs passed in both runs (Windows editor compatibility and both canvas-engine spikes).
 - Run `46569970080` on commit `7be827407a4a66089758238e5d52eb0c07c62a2e`: unknown JSON field preservation passed all three jobs.
 - Run `46492277706` on commit `e365c2e28cae1e5a65a03d008f5ce73c3482c302`: PDF vector-shadow approximation for polygon/star/closed Bezier passed all three jobs, including Windows analyzer, release build and portable ZIP packaging.
