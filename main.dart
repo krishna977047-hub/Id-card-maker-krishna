@@ -5801,6 +5801,7 @@ class _CorelStyleDesignEditorScreenState extends State<CorelStyleDesignEditorScr
   final Set<String> selectedIds = <String>{};
   final List<CardLayer> _clipboardLayers = <CardLayer>[];
   int _pasteCascade = 0;
+  int _textTokenInsertVersion = 0;
   bool showBack = false;
   bool showGrid = true;
   bool snapToGrid = false;
@@ -12730,7 +12731,7 @@ class _MainShellState extends State<MainShell> {
                           const SizedBox(height: 6),
                           if (sel.type == 'text') ...[
                             TextFormField(
-                              key: ValueKey('txt_${sel.id}'),
+                              key: ValueKey('txt_${sel.id}_$_textTokenInsertVersion'),
                               initialValue: sel.text,
                               decoration: const InputDecoration(
                                 labelText: 'Text (English / Hindi)',
@@ -12744,7 +12745,7 @@ class _MainShellState extends State<MainShell> {
                             ),
                             const SizedBox(height: 6),
                             const Text(
-                              'Dynamic fields — tap to copy, then paste into the text above:',
+                              'Dynamic fields — tap to insert at the end of the text above:',
                               style: TextStyle(fontSize: 10.5, color: Colors.white70),
                             ),
                             Wrap(
@@ -12765,13 +12766,15 @@ class _MainShellState extends State<MainShell> {
                               ].map((token) => ActionChip(
                                 visualDensity: VisualDensity.compact,
                                 label: Text(token, style: TextStyle(fontSize: 9.5)),
-                                onPressed: () async {
-                                  await Clipboard.setData(ClipboardData(text: '{{$token}}'));
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Copied {{$token}}'), duration: const Duration(seconds: 1)),
-                                    );
-                                  }
+                                onPressed: () {
+                                  setState(() {
+                                    sel.text = '${sel.text}{{$token}}';
+                                    _textTokenInsertVersion++;
+                                  });
+                                  _saveData();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Inserted {{$token}}'), duration: const Duration(seconds: 1)),
+                                  );
                                 },
                               )).toList(),
                             ),
