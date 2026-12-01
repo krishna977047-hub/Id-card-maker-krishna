@@ -1,6 +1,6 @@
 # CardNova PRO — Master Pending Work Checklist
 
-Last reviewed: 2026-12-01 (safe-area CI checkpoint)  
+Last reviewed: 2026-12-01 (Hindi-English photo-matching CI checkpoint)  
 Target: Windows-first professional ID-card design studio. All work stays on `feature/pro-editor-hybrid-audit` until the release gates pass. Keep `main` untouched.
 
 Legend: [x] implemented in the feature branch; [~] implementation exists but still needs validation; [ ] pending.
@@ -57,7 +57,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 ## 5. Existing app regression — must not break
 - [ ] Excel import: English stays English; no Hindi translation/transliteration; mapping and row counts stable.
 - [ ] Student add/edit/delete/search/class filters remain stable.
-- [ ] Photo matching and manual photo assignment remain stable.
+- [~] Hindi/English photo matching helpers are extracted and regression-tested for Rahul Sharma, Pooja Verma and tolerant spelling; CI run `46583029242` passed all three jobs. Real photo-folder matching and manual photo assignment still need Windows GUI validation.
 - [ ] School name, logo, tagline, colors and ID-card fields render correctly.
 - [ ] Existing templates and front/back previews remain unchanged.
 - [ ] Bulk ID generation and batch export remain stable.
@@ -114,3 +114,6 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 3. Complete print/export controls and verify physical output.
 4. Run integration/regression checks against existing Excel, photos, templates and batch workflows.
 5. Decide engine adoption based on evidence, then run final Windows release and GUI smoke tests.
+
+
+- Run `46583029242` on commit `440fa4c9285b5ef5738bc25d22ab6a51604b490d` (`Remove unused Hindi transliteration wrapper`): Windows editor compatibility and both canvas-engine checks all passed. Hindi-English photo-matching helper tests are covered by the preceding test commit; real photo-folder and GUI validation remain pending.
