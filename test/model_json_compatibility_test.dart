@@ -147,4 +147,25 @@ void main() {
       );
     });
   });
+  group('Duplex PDF sheet layout', () {
+    test('front and back pages are emitted as adjacent sheet pairs', () {
+      final pages = buildDuplexSheetPageSequence([0, 1], includeBack: true);
+      expect(pages.map((page) => '${page.sheetIndex}:${page.isBack}').toList(),
+          ['0:false', '0:true', '1:false', '1:true']);
+    });
+
+    test('front-only export emits no back pages', () {
+      final pages = buildDuplexSheetPageSequence([2, 4], includeBack: false);
+      expect(pages.map((page) => '${page.sheetIndex}:${page.isBack}').toList(),
+          ['2:false', '4:false']);
+    });
+
+    test('back-side card positions mirror columns within each row', () {
+      expect(List<int>.generate(3, (column) =>
+          duplexSheetCardIndex(1, column, 3, isBack: false)), [3, 4, 5]);
+      expect(List<int>.generate(3, (column) =>
+          duplexSheetCardIndex(1, column, 3, isBack: true)), [5, 4, 3]);
+    });
+  });
+
 }
