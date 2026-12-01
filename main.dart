@@ -12742,6 +12742,32 @@ class _MainShellState extends State<MainShell> {
                                 _saveData();
                               },
                             ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Dynamic fields — tap to copy, then paste into the text above:',
+                              style: TextStyle(fontSize: 10.5, color: Colors.white70),
+                            ),
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 2,
+                              children: [
+                                'student.name',
+                                'student.rollNo',
+                                'student.className',
+                                'student.fatherName',
+                                'student.dob',
+                                'student.mobile',
+                                'student.address',
+                                'school.name',
+                                'school.tagline',
+                                'school.phone',
+                                'school.session',
+                              ].map((token) => ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(token, style: TextStyle(fontSize: 9.5)),
+                                onPressed: () async {\n                                  await Clipboard.setData(ClipboardData(text: '{{$token}}'));\n                                  if (mounted) {\n                                    ScaffoldMessenger.of(context).showSnackBar(\n                                      SnackBar(content: Text('Copied {{$token}}'), duration: const Duration(seconds: 1)),\n                                    );\n                                  }\n                                },
+                              )).toList(),
+                            ),
                             _sliderRow('Font Size', sel.fontSize, 6, 30,
                                 (v) => sel.fontSize = v),
                             DropdownButtonFormField<String>(
