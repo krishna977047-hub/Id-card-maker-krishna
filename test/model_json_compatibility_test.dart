@@ -319,5 +319,57 @@ void main() {
       );
     });
   });
+  group('Template application compatibility', () {
+    test('keeps independent front/back layers and legacy JSON fields', () {
+      final original = CardDesign.fromJson({
+        'legacyDesignFlag': 'keep-me',
+        'layers': [
+          {
+            'id': 'front-title',
+            'type': 'text',
+            'text': 'Front title',
+            'legacyLayerFlag': 'front-extra',
+            'isBack': false,
+          },
+          {
+            'id': 'back-rules',
+            'type': 'text',
+            'text': 'Back rules',
+            'legacyLayerFlag': 'back-extra',
+            'isBack': true,
+          },
+        ],
+      });
+      const template = CardTemplate(
+        id: 7,
+        isHorizontal: true,
+        code: 'H-008',
+        name: 'Compatibility Test',
+        style: 'test',
+        styleLabel: 'Test',
+        primary: Color(0xFF123456),
+        secondary: Color(0xFF234567),
+        accent: Color(0xFF345678),
+        bgTint: Color(0xFFF0F0F0),
+        defaultPhotoShape: 'circle',
+      );
+
+      final applied = original.copyWithTemplate(template);
+
+      expect(applied.templateIndex, 7);
+      expect(applied.isHorizontal, isTrue);
+      expect(applied.photoShape, 'circle');
+      expect(applied.layers.map((layer) => layer.id).toList(),
+          ['front-title', 'back-rules']);
+      expect(applied.layers.map((layer) => layer.isBack).toList(),
+          [false, true]);
+      expect(applied.layers[0].preservedJson['legacyLayerFlag'], 'front-extra');
+      expect(applied.layers[1].preservedJson['legacyLayerFlag'], 'back-extra');
+      expect(applied.preservedJson['legacyDesignFlag'], 'keep-me');
+
+      applied.layers[0].text = 'Edited copy';
+      expect(original.layers[0].text, 'Front title');
+    });
+  });
 
 }
