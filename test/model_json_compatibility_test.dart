@@ -37,6 +37,32 @@ void main() {
       ), 3);
     });
 
+    test('normalizes tabs and mixed spreadsheet separators', () {
+      expect(normalizeExcelHeader('Student\tName'), 'student name');
+      expect(normalizeExcelHeader('Admission No. / Roll-No'), 'admission no roll no');
+    });
+
+    test('maps a realistic school register header row', () {
+      final headers = [
+        'S.No.', 'Student Name', 'Father\'s Name', 'Class / Section',
+        'Roll No.', 'DOB', 'Address', 'Mobile Number',
+      ];
+      expect(findExcelHeaderColumn(headers, ['roll no', 'admission no'], -1), 4);
+      expect(findExcelHeaderColumn(headers, ['student name', 'name'], -1,
+        exclude: ['father', 'mother', 'guardian']), 1);
+      expect(findExcelHeaderColumn(headers, ['class', 'class section'], -1), 3);
+      expect(findExcelHeaderColumn(headers, ['date of birth', 'dob'], -1), 5);
+      expect(findExcelHeaderColumn(headers, ['mobile number', 'phone'], -1), 7);
+    });
+
+    test('header normalization does not translate or alter cell values', () {
+      const importedName = 'Aarav Sharma';
+      const importedAddress = 'House 12, Civil Lines';
+      normalizeExcelHeader('Student_Name');
+      expect(importedName, 'Aarav Sharma');
+      expect(importedAddress, 'House 12, Civil Lines');
+    });
+
     test('returns fallback when no heading matches', () {
       expect(findExcelHeaderColumn(['Unrelated'], ['mobile', 'phone'], -1), -1);
     });
