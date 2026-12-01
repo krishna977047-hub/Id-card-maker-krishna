@@ -1,4 +1,4 @@
-name: Original App - Android and Windows CI
+name: Original ID Card Maker - Android and Windows
 
 on:
   push:
@@ -20,21 +20,27 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: stable
-      - name: Generate Android platform
-        run: flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=android
-      - name: Set app label
+      - name: Generate Android project and install original source
         run: |
-          sed -i 's/android:label="[^"]*"/android:label="Krishna ID Card Maker"/' android/app/src/main/AndroidManifest.xml
+          mkdir -p app_build
+          cd app_build
+          flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=android
+          cp ../pubspec.yaml pubspec.yaml
+          cp ../main.dart lib/main.dart
+          if [ -f ../icon.png ]; then cp ../icon.png icon.png; fi
       - name: Install dependencies
+        working-directory: app_build
         run: flutter pub get
-      - name: Analyze
+      - name: Analyze original app
+        working-directory: app_build
         run: flutter analyze --no-pub
       - name: Build release APK
+        working-directory: app_build
         run: flutter build apk --release --no-tree-shake-icons
       - uses: actions/upload-artifact@v4
         with:
           name: Krishna-ID-Card-Maker-Android
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: app_build/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
     name: Windows Desktop
@@ -47,15 +53,25 @@ jobs:
           channel: stable
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
-      - name: Generate Windows platform
-        run: flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=windows
+      - name: Generate Windows project and install original source
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force app_build | Out-Null
+          Set-Location app_build
+          flutter create . --org com.shreekrishnagraphics --project-name krishna_id_maker --platforms=windows
+          Copy-Item ../pubspec.yaml pubspec.yaml
+          Copy-Item ../main.dart lib/main.dart
+          if (Test-Path ../icon.png) { Copy-Item ../icon.png icon.png }
       - name: Install dependencies
+        working-directory: app_build
         run: flutter pub get
-      - name: Analyze
+      - name: Analyze original app
+        working-directory: app_build
         run: flutter analyze --no-pub
       - name: Build Windows release
+        working-directory: app_build
         run: flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
           name: Krishna-ID-Card-Maker-Windows
-          path: build/windows/x64/runner/Release/
+          path: app_build/build/windows/x64/runner/Release/
