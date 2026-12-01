@@ -12765,7 +12765,14 @@ class _MainShellState extends State<MainShell> {
                               ].map((token) => ActionChip(
                                 visualDensity: VisualDensity.compact,
                                 label: Text(token, style: TextStyle(fontSize: 9.5)),
-                                onPressed: () async {\n                                  await Clipboard.setData(ClipboardData(text: '{{$token}}'));\n                                  if (mounted) {\n                                    ScaffoldMessenger.of(context).showSnackBar(\n                                      SnackBar(content: Text('Copied {{$token}}'), duration: const Duration(seconds: 1)),\n                                    );\n                                  }\n                                },
+                                onPressed: () async {
+                                  await Clipboard.setData(ClipboardData(text: '{{$token}}'));
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Copied {{$token}}'), duration: const Duration(seconds: 1)),
+                                    );
+                                  }
+                                },
                               )).toList(),
                             ),
                             _sliderRow('Font Size', sel.fontSize, 6, 30,
