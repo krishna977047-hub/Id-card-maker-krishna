@@ -4280,7 +4280,7 @@ class _MainShellState extends State<MainShell> {
                 child: _savedSchools.isEmpty
                     ? const Center(
                         child: Text(
-                          'Abhi koi saved school nahi hai.\\nUpar \\\"Save Current\\\" dabakar is school ko save karein.',
+                          'Abhi koi saved school nahi hai.\nUpar "Save Current" dabakar is school ko save karein.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white60, fontSize: 12),
                         ),
