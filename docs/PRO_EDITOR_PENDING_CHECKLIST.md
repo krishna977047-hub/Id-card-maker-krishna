@@ -37,7 +37,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 
 ## 3. Document and template integration
 - [ ] Engine adapter proof: lossless CardDesign/CardLayer round-trip for supported features.
-- [ ] Preserve unsupported/legacy fields; never silently discard unknown properties.
+- [x] Preserve unsupported/legacy fields; `Student`, `CardLayer`, `CardDesign` and `SchoolProject` retain unknown JSON properties through parse/serialize; nested model fields are preserved and canonical fields take precedence.
 - [ ] Open existing templates and saved designs without visual or data changes.
 - [ ] Save as new copy; never overwrite built-in templates accidentally.
 - [ ] Front/back editing with independent layer state and reliable side switching.
@@ -83,6 +83,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
 
 ## Latest CI checkpoint
+- Runs `46570698608` and `46570709463` on the JSON round-trip regression batch: all three jobs passed in both runs (Windows editor compatibility and both canvas-engine spikes).
+- Run `46569970080` on commit `7be827407a4a66089758238e5d52eb0c07c62a2e`: unknown JSON field preservation passed all three jobs.
 - Run `46492277706` on commit `e365c2e28cae1e5a65a03d008f5ce73c3482c302`: PDF vector-shadow approximation for polygon/star/closed Bezier passed all three jobs, including Windows analyzer, release build and portable ZIP packaging.
 - Run `46491367976` on commit `cf8a712653cccad45242eb454753538d4f590bcb`: PDF rectangle/circle stroke alignment passed all three jobs; visual PDF verification remains pending.
 - Run `46489802171` on commit `4996f5be701b457dc8f03c944a8f338aea82f2f5`: editable vector-shape shadow controls and live canvas rendering passed all three jobs, including Windows analyzer, release build and portable ZIP packaging. PDF shadow parity remains pending.
