@@ -72,7 +72,25 @@ jobs:
       - name: Build Windows release
         working-directory: app_build
         run: flutter build windows --release
+      - name: Prepare Windows package without keygen
+        shell: pwsh
+        run: |
+          $source = "app_build/build/windows/x64/runner/Release"
+          $package = "windows-package"
+          New-Item -ItemType Directory -Force $package | Out-Null
+          Get-ChildItem -Path $source -Recurse -File |
+            Where-Object { $_.Name -notmatch '(?i)keygen' } |
+            ForEach-Object {
+              $relative = $_.FullName.Substring((Resolve-Path $source).Path.Length).TrimStart('\')
+              $destination = Join-Path $package $relative
+              $destinationDir = Split-Path $destination -Parent
+              New-Item -ItemType Directory -Force $destinationDir | Out-Null
+              Copy-Item $_.FullName $destination -Force
+            }
+          if (Get-ChildItem -Path $package -Recurse -File | Where-Object { $_.Name -match '(?i)keygen' }) {
+            throw "Keygen file unexpectedly remains in Windows package."
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Krishna-ID-Card-Maker-Windows
-          path: app_build/build/windows/x64/runner/Release/
+          path: windows-package/
