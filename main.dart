@@ -9668,6 +9668,8 @@ class _MainShellState extends State<MainShell> {
                     sheetType: sheetType,
                     includeBack: includeBack,
                     showCropMarks: showCropMarks,
+                    showSafeAreaGuide: showSafeAreaGuide,
+                    safeAreaGuideMm: safeAreaGuideMm,
                     bleedMm: bleedMm,
                     marginMm: marginMm,
                     landscapePage: landscapePage,
