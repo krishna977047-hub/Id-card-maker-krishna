@@ -4711,7 +4711,9 @@ class LiveIdCardView extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Transform.translate(
-                                  offset: Offset(design.overlayPhotoOffsetX, design.overlayPhotoOffsetY),
+                                  offset: design.applyOverlay
+                                      ? Offset(design.overlayPhotoOffsetX, design.overlayPhotoOffsetY)
+                                      : Offset.zero,
                                   child: photoWidget(60 * design.overlayPhotoScale * design.customPhotoWidthScale, 74 * design.overlayPhotoScale * design.customPhotoHeightScale),
                                 ),
                                 const SizedBox(height: 3.5),
@@ -4835,7 +4837,9 @@ class LiveIdCardView extends StatelessWidget {
                           children: [
                             const SizedBox(height: 2),
                             Transform.translate(
-                              offset: Offset(design.overlayPhotoOffsetX, design.overlayPhotoOffsetY),
+                              offset: design.applyOverlay
+                                      ? Offset(design.overlayPhotoOffsetX, design.overlayPhotoOffsetY)
+                                      : Offset.zero,
                               child: photoWidget(64 * design.overlayPhotoScale * design.customPhotoWidthScale, 80 * design.overlayPhotoScale * design.customPhotoHeightScale),
                             ),
                             SizedBox(
