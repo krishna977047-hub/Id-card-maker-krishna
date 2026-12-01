@@ -14260,10 +14260,11 @@ String crossScriptPhotoMatchKey(String value) {
 
 /// Normalizes common Excel heading separators without changing cell data.
 String normalizeExcelHeader(String value) {
-  return value.toLowerCase().trim()
-      .replaceAll(RegExp(r'[\\s._/()#-]+'), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+  final normalized = value.toLowerCase()
+      .replaceAll(RegExp(r'[._/#()-]+'), ' ')
+      .replaceAll('\\t', ' ')
       .trim();
+  return normalized.split(RegExp(' +')).where((part) => part.isNotEmpty).join(' ');
 }
 
 /// Finds an Excel column by exact normalized heading before safe partial matches.
