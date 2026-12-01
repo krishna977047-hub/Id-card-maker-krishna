@@ -168,4 +168,28 @@ void main() {
     });
   });
 
+
+  group('Hindi and English photo filename matching', () {
+    test('Devanagari Rahul Sharma matches English Rahul_Sharma filename key', () {
+      expect(
+        crossScriptPhotoMatchKey('राहुल शर्मा'),
+        crossScriptPhotoMatchKey('Rahul_Sharma'),
+      );
+    });
+
+    test('Devanagari Pooja Verma matches English Pooja_Verma filename key', () {
+      expect(
+        crossScriptPhotoMatchKey('पूजा वर्मा'),
+        crossScriptPhotoMatchKey('Pooja_Verma'),
+      );
+    });
+
+    test('matching key ignores spaces, punctuation and vowel spelling variants', () {
+      expect(
+        crossScriptPhotoMatchKey('राहुल शर्मा'),
+        crossScriptPhotoMatchKey('Raa-hul Sharma'),
+      );
+    });
+  });
+
 }
