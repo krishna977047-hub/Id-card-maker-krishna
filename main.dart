@@ -10134,8 +10134,6 @@ class _MainShellState extends State<MainShell> {
     final String baseLower = base.toLowerCase();
     final String baseAlphaNum = _cleanKey(base);
     final String baseCrossScript = _crossScriptPhotoKey(base);
-    final String baseDigits =
-        base.replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0+'), '');
 
     // Split filename into word/number tokens (e.g. "Roll_101_Aarav" -> ["roll", "101", "aarav"])
     final List<String> tokens = baseLower
