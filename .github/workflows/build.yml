@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - cardnova-v10.4-fixes
   workflow_dispatch:
 
 permissions:
@@ -317,7 +318,8 @@ jobs:
   publish-release:
     name: Publish Android & Windows to Releases
     needs: [build-android, build-windows]
-    if: always() && (needs.build-android.result == 'success' || needs.build-windows.result == 'success')
+    # Build/test branches upload artifacts only; publish public Releases from main.
+    if: always() && github.ref == 'refs/heads/main' && (needs.build-android.result == 'success' || needs.build-windows.result == 'success')
     runs-on: ubuntu-latest
 
     steps:
