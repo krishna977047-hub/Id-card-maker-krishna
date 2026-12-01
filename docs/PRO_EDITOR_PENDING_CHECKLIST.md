@@ -48,7 +48,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 ## 4. Print and export
 - [x] Single-card PNG export and bulk PNG ZIP export offer 150/300/450/600 DPI; Windows analyzer, release build, portable ZIP and both canvas-engine checks passed on run `46474486276`.
 - [x] Single-card PDF page dimensions and custom-sheet slot sizing use configured card width/height; CI passed on run `46475735641`.
-- [ ] Front/back page ordering and alignment verification.
+- [x] Front/back PDF page ordering and horizontal back-side slot mirroring are centralized in tested helpers; A4 and custom-sheet exporters use the same sequence/mapping logic. Regression tests cover paired page order, front-only output and mirrored row positions. Physical printer duplex registration and visual PDF alignment remain pending.
 - [~] Custom-sheet PDF already exposes 0/1/2/3 mm bleed, page margins and cutting crop-mark toggle; safe-area guide and interactive print alignment validation remain pending.
 - [ ] Multiple cards per sheet with margins, gutters and page setup.
 - [ ] SVG export only for content that can be represented faithfully as vectors.
@@ -81,6 +81,8 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Performance test with a realistic large batch and layered design.
 - [ ] Android compatibility audit/build if Android remains a supported target.
 - [ ] Only after approval and all gates: prepare PR/merge to `main` and final user download.
+
+- Duplex PDF regression implementation: paired front/back page sequencing and mirrored back-side slot indexing are covered by `test/model_json_compatibility_test.dart`; CI checkpoint pending.
 
 ## Latest CI checkpoint
 - Run `46571496633` on checklist commit `28f56c64439af0fdf1072012338db2d4aa6b901e`: all three jobs passed.
