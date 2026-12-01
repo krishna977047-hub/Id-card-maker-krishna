@@ -1,6 +1,6 @@
 # CardNova PRO — Master Pending Work Checklist
 
-Last reviewed: 2026-12-01 (Hindi-English photo-matching CI checkpoint)  
+Last reviewed: 2026-12-01 (student/school placeholder CI checkpoint)  
 Target: Windows-first professional ID-card design studio. All work stays on `feature/pro-editor-hybrid-audit` until the release gates pass. Keep `main` untouched.
 
 Legend: [x] implemented in the feature branch; [~] implementation exists but still needs validation; [ ] pending.
@@ -41,7 +41,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [~] Template application clones and retains all existing CardLayer objects (including front/back side flags and preserved JSON fields) while applying template defaults; regression test also checks school metadata and field-visibility settings. Visual and saved-project regression validation remains pending.
 - [~] Save as New Design already clones the source into a separate custom template without overwriting the built-in; interactive save/reopen validation remains pending.
 - [~] Front/back layers are stored with independent `CardLayer.isBack` flags; live editor and PDF renderer filter layers by selected side, and legacy card preview/PDF have separate back-side rendering. Full UI side-switch/save/reopen and printed duplex alignment validation remain pending.
-- [~] Template application regression covers preservation of school name, tagline, emergency phone, back-side rules and field visibility settings alongside independent front/back layers; student-record merge into every placeholder and live preview remains to be validated.
+- [x] Template application regression covers preservation of school name, tagline, emergency phone, back-side rules and field visibility settings alongside independent front/back layers. Student/school text placeholders now resolve in live layer preview and PDF layer export; supported tokens and unknown-token preservation are regression-tested (runs `46608251259` and `46608281666` passed all three jobs). Visual Windows GUI and saved-project validation remain pending.
 - [ ] Autosave/recovery and clear unsaved-change handling.
 - [ ] Keep current editor as fallback until new editor parity is proven.
 
@@ -55,7 +55,7 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 - [ ] Verify color, transparency, fonts, image quality and dimensions in exported files.
 
 ## 5. Existing app regression — must not break
-- [~] Excel import: English stays English; no Hindi translation/transliteration; exact/partial heading mapping and realistic school-register header cases are regression-tested. CI verification pending; real workbook import and row-count validation remain pending.
+- [~] Excel import: English stays English; no Hindi translation/transliteration; exact/partial heading mapping and realistic school-register header cases are regression-tested. CI runs `46599869275` and `46603468505` passed; real workbook import and row-count validation remain pending.
 - [ ] Student add/edit/delete/search/class filters remain stable.
 - [~] Hindi/English photo matching helpers are extracted and regression-tested for Rahul Sharma, Pooja Verma and tolerant spelling; CI run `46583029242` passed all three jobs. Real photo-folder matching and manual photo assignment still need Windows GUI validation.
 - [ ] School name, logo, tagline, colors and ID-card fields render correctly.
@@ -118,3 +118,12 @@ Legend: [x] implemented in the feature branch; [~] implementation exists but sti
 
 
 - Run `46583029242` on commit `440fa4c9285b5ef5738bc25d22ab6a51604b490d` (`Remove unused Hindi transliteration wrapper`): Windows editor compatibility and both canvas-engine checks all passed. Hindi-English photo-matching helper tests are covered by the preceding test commit; real photo-folder and GUI validation remain pending.
+
+
+## Student and school placeholder checkpoint
+- Added `resolveCardLayerPlaceholders` for `{{student.*}}` and `{{school.*}}` tokens, including student identity/contact/address/custom fields and school identity/contact/session/rules/signature labels.
+- Live layer preview and PDF layer export use the same resolver; unknown tokens remain unchanged and ordinary text is unaffected.
+- Regression tests cover populated values, aliases, ordinary text and unknown tokens.
+- Run `46608251259` on commit `93c015c6949ce636ca80777ceba32a4896e0f525`: Windows editor compatibility and both canvas-engine spikes passed.
+- Run `46608281666` on commit `4493490987e3b8daad6f49c3420ed19a6f91958d`: all three jobs passed, including placeholder regression tests.
+- Remaining: Windows GUI visual check, editing/inserting placeholder tokens in the editor UI, and saved-project reopen validation.
