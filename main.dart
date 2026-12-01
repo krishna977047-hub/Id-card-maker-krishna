@@ -4356,6 +4356,8 @@ class PdfEngine {
     required String sheetType,
     bool includeBack = false,
     bool showCropMarks = true,
+    bool showSafeAreaGuide = false,
+    double safeAreaGuideMm = 5.0,
     double bleedMm = 2.0,
     double marginMm = 5.0,
     bool landscapePage = false,
@@ -4451,35 +4453,56 @@ class PdfEngine {
       final double slotH =
           (rotateCard ? cardWmm : cardHmm) * PdfPageFormat.mm + padPt * 2;
 
-      return pw.Column(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
-        children: List.generate(rows, (r) {
-          return pw.Row(
+      final safeInset = safeAreaGuideMm.clamp(0.0, 30.0) * PdfPageFormat.mm;
+      return pw.Stack(
+        children: [
+          pw.Column(
             mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
-            children: List.generate(cols, (c) {
-              final idx = duplexSheetCardIndex(r, c, cols, isBack: isBack);
-              if (idx >= chunk.length) {
-                return pw.SizedBox(width: slotW, height: slotH);
-              }
-              pw.Widget card = buildPdfCard(chunk[idx], d, isBack: isBack);
-              if (rotateCard) {
-                card = pw.Transform.rotateBox(angle: 1.5707963, child: card);
-              }
-              return pw.Container(
-                padding: pw.EdgeInsets.all(padPt),
-                decoration: showCropMarks
-                    ? pw.BoxDecoration(
-                        border: pw.Border.all(
-                            color: PdfColors.grey600,
-                            width: 0.4,
-                            style: pw.BorderStyle.dashed),
-                      )
-                    : null,
-                child: card,
+            children: List.generate(rows, (r) {
+              return pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+                children: List.generate(cols, (c) {
+                  final idx = duplexSheetCardIndex(r, c, cols, isBack: isBack);
+                  if (idx >= chunk.length) {
+                    return pw.SizedBox(width: slotW, height: slotH);
+                  }
+                  pw.Widget card = buildPdfCard(chunk[idx], d, isBack: isBack);
+                  if (rotateCard) {
+                    card = pw.Transform.rotateBox(angle: 1.5707963, child: card);
+                  }
+                  return pw.Container(
+                    padding: pw.EdgeInsets.all(padPt),
+                    decoration: showCropMarks
+                        ? pw.BoxDecoration(
+                            border: pw.Border.all(
+                                color: PdfColors.grey600,
+                                width: 0.4,
+                                style: pw.BorderStyle.dashed),
+                          )
+                        : null,
+                    child: card,
+                  );
+                }),
               );
             }),
-          );
-        }),
+          ),
+          if (showSafeAreaGuide && safeInset > 0)
+            pw.Positioned(
+              left: safeInset,
+              top: safeInset,
+              right: safeInset,
+              bottom: safeInset,
+              child: pw.Container(
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(
+                    color: PdfColors.blueGrey,
+                    width: 0.5,
+                    style: pw.BorderStyle.dashed,
+                  ),
+                ),
+              ),
+            ),
+        ],
       );
     }
 
@@ -9392,6 +9415,8 @@ class _MainShellState extends State<MainShell> {
     String sheetType = 'SRA3_12x18_25UP';
     bool includeBack = false;
     bool showCropMarks = true;
+    bool showSafeAreaGuide = false;
+    double safeAreaGuideMm = 5.0;
     bool landscapePage = false;
     double bleedMm = 2.0;
     double marginMm = 5.0;
@@ -9520,6 +9545,31 @@ class _MainShellState extends State<MainShell> {
                     value: showCropMarks,
                     onChanged: (v) => setDlg(() => showCropMarks = v),
                   ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show Safe-Area Guide (PDF only)'),
+                    value: showSafeAreaGuide,
+                    onChanged: (v) => setDlg(() => showSafeAreaGuide = v),
+                  ),
+                  if (showSafeAreaGuide)
+                    Row(
+                      children: [
+                        const Text('Safe inset:', style: TextStyle(fontSize: 12)),
+                        const SizedBox(width: 8),
+                        for (final mm in [3.0, 5.0, 8.0, 10.0])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5),
+                            child: ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text('${mm.toInt()}mm',
+                                  style: const TextStyle(fontSize: 11)),
+                              selected: safeAreaGuideMm == mm,
+                              onSelected: (_) => setDlg(() => safeAreaGuideMm = mm),
+                            ),
+                          ),
+                      ],
+                    ),
                   Row(
                     children: [
                       const Text('Bleed:', style: TextStyle(fontSize: 12)),
@@ -9579,6 +9629,8 @@ class _MainShellState extends State<MainShell> {
                     sheetType: sheetType,
                     includeBack: includeBack,
                     showCropMarks: showCropMarks,
+                    showSafeAreaGuide: showSafeAreaGuide,
+                    safeAreaGuideMm: safeAreaGuideMm,
                     bleedMm: bleedMm,
                     marginMm: marginMm,
                     landscapePage: landscapePage,
