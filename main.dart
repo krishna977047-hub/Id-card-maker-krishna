@@ -3395,6 +3395,25 @@ class SimpleBarcodePainter extends CustomPainter {
 
 // ======================= PDF & HD RENDER ENGINE (EXACT CR80) =======================
 
+class DuplexSheetPage {
+  final int sheetIndex;
+  final bool isBack;
+  const DuplexSheetPage({required this.sheetIndex, required this.isBack});
+}
+
+List<DuplexSheetPage> buildDuplexSheetPageSequence(List<int> sheetIndices, {required bool includeBack}) {
+  final pages = <DuplexSheetPage>[];
+  for (final sheetIndex in sheetIndices) {
+    pages.add(DuplexSheetPage(sheetIndex: sheetIndex, isBack: false));
+    if (includeBack) pages.add(DuplexSheetPage(sheetIndex: sheetIndex, isBack: true));
+  }
+  return pages;
+}
+
+int duplexSheetCardIndex(int row, int column, int columns, {required bool isBack}) {
+  return row * columns + (isBack ? columns - 1 - column : column);
+}
+
 class PdfEngine {
   static final Map<String, pw.MemoryImage> _imgCache = {};
 
@@ -4283,9 +4302,11 @@ class PdfEngine {
     final int pageCount =
         (students.length / perPage).ceil().clamp(1, 999).toInt();
 
-    for (int p = 0; p < pageCount; p++) {
-      final chunk = students.skip(p * perPage).take(perPage).toList();
-
+    for (final page in buildDuplexSheetPageSequence(
+      List<int>.generate(pageCount, (index) => index),
+      includeBack: includeBack,
+    )) {
+      final chunk = students.skip(page.sheetIndex * perPage).take(perPage).toList();
       pdf.addPage(
         pw.Page(
           pageFormat: PdfPageFormat.a4,
@@ -4296,25 +4317,9 @@ class PdfEngine {
                 )
               : const pw.EdgeInsets.all(8 * PdfPageFormat.mm),
           build: (_) => _buildGridSheet(chunk, d, cols, rows,
-              isBack: false, rotateFor10Up: is10Up && !d.isHorizontal, isProof: isProof),
+              isBack: page.isBack, rotateFor10Up: is10Up && !d.isHorizontal, isProof: isProof),
         ),
       );
-
-      if (includeBack) {
-        pdf.addPage(
-          pw.Page(
-            pageFormat: PdfPageFormat.a4,
-            margin: is10Up
-                ? const pw.EdgeInsets.symmetric(
-                    horizontal: 9 * PdfPageFormat.mm,
-                    vertical: 5 * PdfPageFormat.mm,
-                  )
-                : const pw.EdgeInsets.all(8 * PdfPageFormat.mm),
-            build: (_) => _buildGridSheet(chunk, d, cols, rows,
-                isBack: true, rotateFor10Up: is10Up && !d.isHorizontal, isProof: isProof),
-          ),
-        );
-      }
     }
     return pdf.save();
   }
@@ -4452,7 +4457,7 @@ class PdfEngine {
           return pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
             children: List.generate(cols, (c) {
-              final idx = r * cols + (isBack ? (cols - 1 - c) : c);
+              final idx = duplexSheetCardIndex(r, c, cols, isBack: isBack);
               if (idx >= chunk.length) {
                 return pw.SizedBox(width: slotW, height: slotH);
               }
@@ -4478,25 +4483,21 @@ class PdfEngine {
       );
     }
 
-    for (int p = 0; p < pageCount; p++) {
-      if (!selectedPages.contains(p + 1)) continue;
-      final chunk = students.skip(p * perPage).take(perPage).toList();
+    final selectedSheetIndices = List<int>.generate(pageCount, (index) => index)
+        .where((index) => selectedPages.contains(index + 1))
+        .toList();
+    for (final page in buildDuplexSheetPageSequence(
+      selectedSheetIndices,
+      includeBack: includeBack,
+    )) {
+      final chunk = students.skip(page.sheetIndex * perPage).take(perPage).toList();
       pdf.addPage(
         pw.Page(
           pageFormat: format,
           margin: pageMargin,
-          build: (_) => buildPageGrid(chunk, false),
+          build: (_) => buildPageGrid(chunk, page.isBack),
         ),
       );
-      if (includeBack) {
-        pdf.addPage(
-          pw.Page(
-            pageFormat: format,
-            margin: pageMargin,
-            build: (_) => buildPageGrid(chunk, true),
-          ),
-        );
-      }
     }
     return pdf.save();
   }
