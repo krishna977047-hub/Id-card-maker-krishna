@@ -192,54 +192,73 @@ List<int>? _detectFaceRect(img_lib.Image src) {
 img_lib.Image _smartFacePassportCrop(img_lib.Image image, bool faceAutoZoom) {
   final int w = image.width;
   final int h = image.height;
+  if (w < 2 || h < 2) return image;
 
-  if (faceAutoZoom) {
-    final face = _detectFaceRect(image);
-    if (face != null) {
-      final double fx = face[0].toDouble();
-      final double fy = face[1].toDouble();
-      final double fw = face[2].toDouble();
-      final double fh = face[3].toDouble();
+  // Match the actual student-photo frame used by the card and PDF renderers.
+  const double frameAspect = 0.81;
+  final int maxCropH = math.min(h, (w / frameAspect).floor());
+  if (maxCropH < 2) return image;
 
-      double cropW = fw * 2.25;
-      final double minW = w * 0.24;
-      final double maxW = math.min(w.toDouble(), h * 3.0 / 4.0);
-      if (cropW < minW) cropW = math.min(minW, maxW);
-      if (cropW > maxW) cropW = maxW;
-      double cropH = cropW * 4.0 / 3.0;
-      if (cropH > h) {
-        cropH = h.toDouble();
-        cropW = cropH * 3.0 / 4.0;
-      }
+  final face = _detectFaceRect(image);
+  if (face != null) {
+    final double fx = face[0].toDouble();
+    final double fy = face[1].toDouble();
+    final double fw = face[2].toDouble();
+    final double fh = face[3].toDouble();
 
-      final int cw = cropW.round().clamp(1, w).toInt();
-      final int ch = cropH.round().clamp(1, h).toInt();
-      final double faceCenterX = fx + fw * 0.5;
-      // Blend toward image horizontal center if face is slightly off so person stays centered in box
-      final double targetCx = (faceCenterX * 0.85 + (w * 0.5) * 0.15) - cw * 0.5;
-      final int cx = targetCx.round().clamp(0, w - cw).toInt();
-      final int cy = (fy - fh * 0.52).round().clamp(0, h - ch).toInt();
+    // Keep a generous margin around the detected face so the top of the
+    // hairstyle and the sides of the head stay inside the portrait crop.
+    final double heightFactor = faceAutoZoom ? 3.35 : 3.85;
+    final double widthFactor = faceAutoZoom ? 2.85 : 3.25;
+    final double requiredH = math.max(
+      fh * heightFactor,
+      (fw * widthFactor) / frameAspect,
+    );
+    final int cropH = requiredH.round().clamp(2, maxCropH).toInt();
+    final int cropW = math.min(w, (cropH * frameAspect).round());
+    final int actualH = math.min(h, (cropW / frameAspect).round());
 
-      return img_lib.copyCrop(image, x: cx, y: cy, width: cw, height: ch);
-    }
+    final double faceCenterX = fx + fw * 0.5;
+    final int cropX = (faceCenterX - cropW * 0.5)
+        .round()
+        .clamp(0, w - cropW)
+        .toInt();
+
+    // Place the face slightly above center, leaving natural space for hair
+    // above the forehead and enough room below the chin.
+    final int cropY = (fy - actualH * 0.22)
+        .round()
+        .clamp(0, h - actualH)
+        .toInt();
+
+    return img_lib.copyCrop(
+      image,
+      x: cropX,
+      y: cropY,
+      width: cropW,
+      height: actualH,
+    );
   }
 
-  int targetW = w;
-  int targetH = (w * 4 / 3).round();
-  if (targetH > h) {
-    targetH = h;
-    targetW = (h * 3 / 4).round();
+  // If face detection is inconclusive, use a centered crop matching the card
+  // frame rather than biasing the subject to the top-left.
+  int cropW = w;
+  int cropH = (cropW / frameAspect).round();
+  if (cropH > h) {
+    cropH = h;
+    cropW = (cropH * frameAspect).round();
   }
-  final int maxY = h - targetH;
-  final int cropX = (w - targetW) ~/ 2;
-  final int cropY =
-      (maxY * 0.22).round().clamp(0, maxY > 0 ? maxY : 0).toInt();
+  cropW = cropW.clamp(1, w).toInt();
+  cropH = cropH.clamp(1, h).toInt();
+
+  final int cropX = ((w - cropW) / 2).round().clamp(0, w - cropW).toInt();
+  final int cropY = ((h - cropH) / 2).round().clamp(0, h - cropH).toInt();
   return img_lib.copyCrop(
     image,
     x: cropX,
     y: cropY,
-    width: targetW,
-    height: targetH,
+    width: cropW,
+    height: cropH,
   );
 }
 
@@ -302,11 +321,32 @@ img_lib.Image _smartStudioBackgroundRemove(
     return best;
   }
 
+  // Detect the actual face position before masking. Hair is not skin-colored,
+  // so a skin-only protection rule can mistakenly classify dark hair as wall.
+  final faceForProtection = _detectFaceRect(image);
+
+  bool isProtectedHead(int x, int y) {
+    if (faceForProtection != null) {
+      final double fx = faceForProtection[0].toDouble();
+      final double fy = faceForProtection[1].toDouble();
+      final double fw = faceForProtection[2].toDouble();
+      final double fh = faceForProtection[3].toDouble();
+      final double headX = (x - (fx + fw * 0.5)) / (fw * 1.22);
+      final double headY = (y - (fy + fh * 0.05)) / (fh * 1.52);
+      // Wider/taller than the face rectangle: protects hair, temples, ears,
+      // forehead and the hairline, not just skin pixels.
+      if (headX * headX + headY * headY <= 1.0) return true;
+    } else {
+      // Conservative fallback when the face detector cannot locate a face.
+      final double fx = (x - w * 0.50) / (w * 0.31);
+      final double fy = (y - h * 0.37) / (h * 0.27);
+      if (fx * fx + fy * fy <= 1.0) return true;
+    }
+    return false;
+  }
+
   bool isProtectedCore(int x, int y) {
-    // Generous head + face + ears oval so background color NEVER bleeds onto face
-    final double fx = (x - w * 0.50) / (w * 0.27);
-    final double fy = (y - h * 0.39) / (h * 0.23);
-    if (fx * fx + fy * fy <= 1.0) return true;
+    if (isProtectedHead(x, y)) return true;
     // Neck + shoulders + torso protection
     if (y >= (h * 0.56).round()) {
       final double t = (y - h * 0.56) / (h * 0.44);
@@ -411,6 +451,17 @@ img_lib.Image _smartStudioBackgroundRemove(
     alphaMask = next;
   }
 
+  // Feather only the outside edge. The detected head/hair protection zone
+  // stays completely foreground so fine dark hair is not washed into the BG.
+  if (faceForProtection != null) {
+    for (int y = 0; y < h; y++) {
+      final int row = y * w;
+      for (int x = 0; x < w; x++) {
+        if (isProtectedHead(x, y)) alphaMask[row + x] = 0;
+      }
+    }
+  }
+
   final int bgR = (targetBgHex >> 16) & 0xFF;
   final int bgG = (targetBgHex >> 8) & 0xFF;
   final int bgB = targetBgHex & 0xFF;
@@ -456,12 +507,10 @@ Uint8List _photoAutoCorrectWorker(Map<String, dynamic> args) {
 
   var image = img_lib.bakeOrientation(decoded);
 
-  if (autoCorrect || faceAutoCrop) {
-    image = _smartFacePassportCrop(image, faceAutoCrop);
-    image = img_lib.copyResize(image, width: 450, height: 600);
-  } else if (image.width > 900) {
-    image = img_lib.copyResize(image, width: 720);
-  }
+  // All student photos are gently face-centered to the ID-card photo ratio.
+  // Auto Face Crop only controls how tightly the detected face is framed.
+  image = _smartFacePassportCrop(image, faceAutoCrop);
+  image = img_lib.copyResize(image, width: 486, height: 600);
 
   if (removeBg) {
     image = _smartStudioBackgroundRemove(image, targetBgHex, bgSensitivity);
@@ -476,7 +525,7 @@ Uint8List _photoAutoCorrectWorker(Map<String, dynamic> args) {
     );
   }
 
-  return Uint8List.fromList(img_lib.encodeJpg(image, quality: 92));
+  return Uint8List.fromList(img_lib.encodeJpg(image, quality: 94));
 }
 
 /// Auto-removes outer white margins of ANY School Logo and tightly crops it into a crisp 360x360 transparent PNG!
@@ -1841,10 +1890,6 @@ class ImageFxEngine {
     final outPath = '${dir.path}/photo_${safeId}_$ts.jpg';
     try {
       final rawBytes = await File(rawPath).readAsBytes();
-      if (!autoCorrect && !faceAutoCrop && !removeBg) {
-        await File(outPath).writeAsBytes(rawBytes);
-        return ProcessedPhotoResult(outPath, rawPath);
-      }
       final processed = await compute(_photoAutoCorrectWorker, {
         'bytes': rawBytes,
         'autoCorrect': autoCorrect,
