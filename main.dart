@@ -10335,8 +10335,6 @@ class _MainShellState extends State<MainShell> {
   }
 
   // Keep matching logic testable without changing the import/photo workflow.
-  String _toRomanHindi(String input) => transliterateHindiToRoman(input);
-
   String _crossScriptPhotoKey(String value) => crossScriptPhotoMatchKey(value);
 
   bool _hasAnyHeader(String header, List<String> words) =>
