@@ -385,4 +385,85 @@ void main() {
     });
   });
 
+  group('Card layer student and school placeholders', () {
+    test('resolves student and school fields without changing unknown tokens', () {
+      final student = Student(
+        id: 'student-7',
+        rollNo: '007',
+        name: 'Aarav Sharma',
+        className: 'Class 5-A',
+        fatherName: 'Rajesh Sharma',
+        dob: '12/03/2015',
+        mobile: '9876543210',
+        bloodGroup: 'O+',
+        address: 'Civil Lines',
+        pinCode: '482001',
+        customBackText: 'Return to office',
+        customField1: 'Route 4',
+        customField2: 'Blue House',
+      );
+      final design = CardDesign(
+        orgName: 'North Star School',
+        tagline: 'Learn and Lead',
+        orgAddress: 'Jabalpur',
+        emergencyPhone: '0761-123456',
+        sessionText: '2026-27',
+        backRules: 'Wear the card',
+        signLabel: 'Principal',
+        customField1Label: 'Bus Route',
+        customField2Label: 'House',
+      );
+
+      final resolved = resolveCardLayerPlaceholders(
+        '{{student.name}} | {{student.rollNo}} | {{student.className}} | '
+        '{{student.fatherName}} | {{student.dob}} | {{student.mobile}} | '
+        '{{student.bloodGroup}} | {{student.address}} | {{student.pinCode}} | '
+        '{{student.customField1}} | {{student.customField2}} | '
+        '{{school.name}} | {{school.tagline}} | {{school.address}} | '
+        '{{school.phone}} | {{school.session}} | {{school.backRules}} | '
+        '{{school.signLabel}} | {{school.customField1Label}} | {{unknown.field}}',
+        student,
+        design,
+      );
+
+      expect(resolved, contains('Aarav Sharma | 007 | Class 5-A'));
+      expect(resolved, contains('Rajesh Sharma | 12/03/2015 | 9876543210'));
+      expect(resolved, contains('O+ | Civil Lines | 482001 | Route 4 | Blue House'));
+      expect(resolved, contains('North Star School | Learn and Lead | Jabalpur'));
+      expect(resolved, contains('0761-123456 | 2026-27 | Wear the card | Principal'));
+      expect(resolved, endsWith('{{unknown.field}}'));
+    });
+
+    test('supports concise aliases and leaves ordinary text untouched', () {
+      final student = Student(
+        id: 'student-8',
+        rollNo: '12',
+        name: 'Mira',
+        className: 'Class 2',
+        fatherName: '',
+        dob: '',
+        mobile: '123',
+        bloodGroup: '',
+        address: '',
+        pinCode: '',
+      );
+      final design = CardDesign(orgName: 'Example School');
+
+      expect(
+        resolveCardLayerPlaceholders(
+          'Name: {{student.name}} / Roll: {{student.roll}} / '
+          'Class: {{student.class}} / Phone: {{student.phone}} / '
+          'School: {{school.name}}',
+          student,
+          design,
+        ),
+        'Name: Mira / Roll: 12 / Class: Class 2 / Phone: 123 / School: Example School',
+      );
+      expect(
+        resolveCardLayerPlaceholders('Literal card title', student, design),
+        'Literal card title',
+      );
+    });
+  });
+
 }
