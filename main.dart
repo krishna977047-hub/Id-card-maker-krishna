@@ -10135,56 +10135,54 @@ class _MainShellState extends State<MainShell> {
     final String baseAlphaNum = _cleanKey(base);
     final String baseCrossScript = _crossScriptPhotoKey(base);
 
-    // Split filename into word/number tokens (e.g. "Roll_101_Aarav" -> ["roll", "101", "aarav"])
     final List<String> tokens = baseLower
         .split(RegExp(r'[^a-z0-9]+'))
         .where((t) => t.isNotEmpty)
         .toList();
 
-    // Pass 1: Exact Roll No match (with/without leading zeros or numeric token)
-    for (final s in _students) {
-      if (usedStudentIds.contains(s.id)) continue;
+    // A duplicated roll number is not enough to choose a student safely.
+    final rollMatches = _students.where((s) {
+      if (usedStudentIds.contains(s.id)) return false;
       final rLower = s.rollNo.trim().toLowerCase();
-      if (rLower.isEmpty) continue;
-      final rClean = _cleanKey(rLower);
-      if (photoFilenameMatchesRollNumber(
+      if (rLower.isEmpty) return false;
+      return photoFilenameMatchesRollNumber(
         baseName: base,
         rollNumber: rLower,
         tokens: tokens,
         cleanedBase: baseAlphaNum,
-        cleanedRoll: rClean,
-      )) {
-        return s;
-      }
-    }
+        cleanedRoll: _cleanKey(rLower),
+      );
+    }).toList();
+    final uniqueRollMatch = uniquePhotoMatchCandidate(rollMatches);
+    if (uniqueRollMatch != null) return uniqueRollMatch;
 
-    // Pass 2: Exact Full Name match (ignoring spaces/underscores/case)
-    for (final s in _students) {
-      if (usedStudentIds.contains(s.id)) continue;
+    // A full-name match is accepted only when it identifies one student.
+    final nameMatches = _students.where((s) {
+      if (usedStudentIds.contains(s.id)) return false;
       final nClean = _cleanKey(s.name);
       final nCrossScript = _crossScriptPhotoKey(s.name);
-      if (nClean.isEmpty) continue;
-      if (baseAlphaNum == nClean ||
+      if (nClean.isEmpty) return false;
+      return baseAlphaNum == nClean ||
           (nClean.length >= 4 && baseAlphaNum.contains(nClean)) ||
           (baseAlphaNum.length >= 4 && nClean.contains(baseAlphaNum)) ||
           (baseCrossScript.length >= 4 && baseCrossScript == nCrossScript) ||
           (baseCrossScript.length >= 5 && nCrossScript.length >= 5 &&
-              (baseCrossScript.contains(nCrossScript) || nCrossScript.contains(baseCrossScript)))) {
-        return s;
-      }
-    }
+              (baseCrossScript.contains(nCrossScript) ||
+                  nCrossScript.contains(baseCrossScript)));
+    }).toList();
+    final uniqueNameMatch = uniquePhotoMatchCandidate(nameMatches);
+    if (uniqueNameMatch != null) return uniqueNameMatch;
 
-    // Pass 3: Unique First Name match (e.g., "aarav.jpg" -> "Aarav Sharma")
-    for (final s in _students) {
-      if (usedStudentIds.contains(s.id)) continue;
-      final firstWord = s.name.trim().toLowerCase().split(RegExp(r'\s+')).first;
-      if (firstWord.length >= 3 &&
-          (baseAlphaNum == _cleanKey(firstWord) || tokens.contains(firstWord))) {
-        return s;
-      }
-    }
-
-    return null;
+    // First-name fallback is also safe only when the candidate is unique.
+    final firstNameMatches = _students.where((s) {
+      if (usedStudentIds.contains(s.id)) return false;
+      final name = s.name.trim().toLowerCase();
+      if (name.isEmpty) return false;
+      final firstWord = name.split(RegExp(r'\\s+')).first;
+      return firstWord.length >= 3 &&
+          (baseAlphaNum == _cleanKey(firstWord) || tokens.contains(firstWord));
+    }).toList();
+    return uniquePhotoMatchCandidate(firstNameMatches);
   }
 
   Future<void> _processBulkPickedPhotos(List<_PickedPhotoItem> items) async {
@@ -14291,3 +14289,10 @@ bool photoFilenameMatchesRollNumber({
         (rollWithoutZeros.isNotEmpty && tokenWithoutZeros == rollWithoutZeros);
   });
 }
+
+
+/// Returns a candidate only when matching evidence identifies exactly one item.
+T? uniquePhotoMatchCandidate<T>(List<T> candidates) {
+  return candidates.length == 1 ? candidates.single : null;
+}
+
