@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - cardnova-v10.4-fixes
+      - cardnova-smart-pdf-import
   workflow_dispatch:
 
 permissions:
