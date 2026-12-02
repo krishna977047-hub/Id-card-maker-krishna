@@ -309,6 +309,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path lib | Out-Null
           if (Test-Path "main.dart") { Copy-Item "main.dart" "lib/main.dart" -Force }
           flutter create --platforms=windows --org com.shreekrishnagraphics --project-name krishna_id_maker .
+          dart run pdfx:install_windows
 
       - name: Set Windows App Name to CardNova PRO
         shell: pwsh
